@@ -3,6 +3,8 @@
 # TBD
 TBD
 
+- Renamed Garden attributes parent, has_parent, and children to upstream, has_upstream, and downstream.
+
 # TBD
 TBD
 
