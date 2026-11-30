@@ -511,7 +511,9 @@ def determine_route_garden(target_garden_name):
             "been configured or the connection is DISABLED"
         )
 
-    if target_garden.has_upstream and target_garden.upstream != config.get("garden.name"):
+    if target_garden.has_upstream and target_garden.upstream != config.get(
+        "garden.name"
+    ):
         return determine_route_garden(target_garden.upstream)
 
     return target_garden

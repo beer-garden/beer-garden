@@ -117,8 +117,8 @@ class TestGarden:
         assert type(garden) is BrewtilsGarden
 
     def test_local_garden_returns_all_systems(self, localgarden, remotegarden):
-        """local_garden returns all systems (those of the local garden and its downstream gardens)
-        when requested"""
+        """local_garden returns all systems (those of the local garden and its
+        downstream gardens) when requested"""
         garden = local_garden(all_systems=True)
 
         assert len(garden.systems) == 2

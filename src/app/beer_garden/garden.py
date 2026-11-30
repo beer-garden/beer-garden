@@ -174,7 +174,10 @@ def get_garden(garden_name: str, **kwargs) -> Garden:
                 for downstream_garden in gardens
                 if downstream_garden.name != db_garden.name
                 and (
-                    (downstream_garden.has_upstream and downstream_garden.upstream == db_garden.name)
+                    (
+                        downstream_garden.has_upstream
+                        and downstream_garden.upstream == db_garden.name
+                    )
                     or (
                         not downstream_garden.has_upstream
                         and db_garden.name == config.get("garden.name")
