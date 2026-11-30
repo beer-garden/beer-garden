@@ -82,16 +82,16 @@ def filter_router_result(garden: Garden) -> Garden:
             for key in drop_keys:
                 connection.config.pop(key)
 
-    if filtered_garden.children:
-        for child in filtered_garden.children:
-            filter_router_result(child)
+    if filtered_garden.downstream:
+        for downstream_garden in filtered_garden.downstream:
+            filter_router_result(downstream_garden)
     return filtered_garden
 
 
-def get_children_garden(garden: Garden, **kwargs) -> Garden:
+def get_downstream_garden(garden: Garden, **kwargs) -> Garden:
 
     if "include_fields" in kwargs and kwargs["include_fields"]:
-        for required_field in ["has_parent", "name", "parent"]:
+        for required_field in ["has_upstream", "name", "upstream"]:
             if required_field not in kwargs["include_fields"]:
                 kwargs["include_fields"].append(required_field)
 
@@ -99,24 +99,24 @@ def get_children_garden(garden: Garden, **kwargs) -> Garden:
 
     if garden.connection_type == "LOCAL":
         kwargs["filter_params"]["connection_type__ne"] = "LOCAL"
-        kwargs["filter_params"]["has_parent"] = False
+        kwargs["filter_params"]["has_upstream"] = False
 
-        garden.children = db.query(Garden, **kwargs)
-        if garden.children:
-            for child in garden.children:
-                child.has_parent = True
-                child.parent = garden.name
+        garden.downstream = db.query(Garden, **kwargs)
+        if garden.downstream:
+            for downstream in garden.downstream:
+                downstream.has_upstream = True
+                downstream.upstream = garden.name
 
     else:
-        kwargs["filter_params"]["parent"] = garden.name
-        garden.children = db.query(Garden, **kwargs)
+        kwargs["filter_params"]["upstream"] = garden.name
+        garden.downstream = db.query(Garden, **kwargs)
 
-    if garden.children:
-        for child in garden.children:
-            get_children_garden(child, **kwargs)
-            enrich_garden_systems(child, **kwargs)
+    if garden.downstream:
+        for downstream_garden in garden.downstream:
+            get_downstream_garden(downstream_garden, **kwargs)
+            enrich_garden_systems(downstream_garden, **kwargs)
     else:
-        garden.children = []
+        garden.downstream = []
 
     return garden
 
@@ -135,7 +135,7 @@ def get_garden(garden_name: str, **kwargs) -> Garden:
     """
 
     if "include_fields" in kwargs and kwargs["include_fields"]:
-        for required_field in ["has_parent", "name", "parent"]:
+        for required_field in ["has_upstream", "name", "upstream"]:
             if required_field not in kwargs["include_fields"]:
                 kwargs["include_fields"].append(required_field)
 
@@ -165,18 +165,18 @@ def get_garden(garden_name: str, **kwargs) -> Garden:
             if db_garden.name == config.get("garden.name"):
                 garden = db_garden
             else:
-                if not db_garden.has_parent:
-                    db_garden.has_parent = True
-                    db_garden.parent = config.get("garden.name")
+                if not db_garden.has_upstream:
+                    db_garden.has_upstream = True
+                    db_garden.upstream = config.get("garden.name")
 
-            db_garden.children = [
-                child_garden
-                for child_garden in gardens
-                if child_garden.name != db_garden.name
+            db_garden.downstream = [
+                downstream_garden
+                for downstream_garden in gardens
+                if downstream_garden.name != db_garden.name
                 and (
-                    (child_garden.has_parent and child_garden.parent == db_garden.name)
+                    (downstream_garden.has_upstream and downstream_garden.upstream == db_garden.name)
                     or (
-                        not child_garden.has_parent
+                        not downstream_garden.has_upstream
                         and db_garden.name == config.get("garden.name")
                     )
                 )
@@ -188,7 +188,7 @@ def get_garden(garden_name: str, **kwargs) -> Garden:
             enrich_garden_systems(garden, **kwargs)
     else:
         garden = db.query_unique(Garden, name=garden_name, raise_missing=True, **kwargs)
-        get_children_garden(garden, **kwargs)
+        get_downstream_garden(garden, **kwargs)
         enrich_garden_systems(garden, **kwargs)
 
     return garden
@@ -209,7 +209,7 @@ def get_gardens(include_local: bool = True, **kwargs) -> List[Garden]:
     gardens = []
 
     if "include_fields" in kwargs and kwargs["include_fields"]:
-        for required_field in ["has_parent", "name", "parent"]:
+        for required_field in ["has_upstream", "name", "upstream"]:
             if required_field not in kwargs["include_fields"]:
                 kwargs["include_fields"].append(required_field)
 
@@ -220,12 +220,12 @@ def get_gardens(include_local: bool = True, **kwargs) -> List[Garden]:
         kwargs["filter_params"] = {}
 
     kwargs["filter_params"]["connection_type__ne"] = "LOCAL"
-    kwargs["filter_params"]["has_parent"] = False
+    kwargs["filter_params"]["has_upstream"] = False
 
     gardens += db.query(Garden, **kwargs)
 
     for garden in gardens:
-        get_children_garden(garden, **kwargs)
+        get_downstream_garden(garden, **kwargs)
         enrich_garden_systems(garden)
 
     return gardens
@@ -315,7 +315,7 @@ def publish_garden() -> Garden:
         The local garden, all systems
     """
     garden = local_garden()
-    get_children_garden(garden)
+    get_downstream_garden(garden)
     garden.connection_type = None
 
     return garden
@@ -487,8 +487,8 @@ def remove_garden(garden_name: str = None, garden: Garden = None) -> None:
 
     garden = garden or get_garden(garden_name)
 
-    for child in garden.children:
-        remove_garden(garden=child)
+    for downstream_garden in garden.downstream:
+        remove_garden(garden=downstream_garden)
 
     remove_remote_systems(garden)
 
@@ -583,7 +583,7 @@ def clean_garden(garden: Garden):
     if garden.connection_type != "LOCAL":
 
         # Ensure no configurations are stored locally, if sent
-        if garden.has_parent:
+        if garden.has_upstream:
             for connection in garden.receiving_connections:
                 connection.config = {}
 
@@ -712,9 +712,9 @@ def update_associated_systems(garden: Garden):
 def upsert_garden(garden: Garden, skip_connections: bool = True) -> Garden:
     """Updates or inserts Garden"""
 
-    if garden.children:
-        for child in garden.children:
-            upsert_garden(child, skip_connections=False)
+    if garden.downstream:
+        for downstream_garden in garden.downstream:
+            upsert_garden(downstream_garden, skip_connections=False)
 
     try:
         existing_garden = get_garden(garden.name)
@@ -722,7 +722,7 @@ def upsert_garden(garden: Garden, skip_connections: bool = True) -> Garden:
     except DoesNotExist:
         existing_garden = None
 
-    del garden.children
+    del garden.downstream
 
     if existing_garden is None:
         return create_garden(garden)
@@ -1176,10 +1176,10 @@ def handle_event_filter(event):
         if (
             event.garden == config.get("garden.name")
             and hasattr(event, "payload")
-            and hasattr(event.payload, "has_parent")
-            and event.payload.has_parent
-            and hasattr(event.payload, "parent")
-            and event.payload.parent != config.get("garden.name")
+            and hasattr(event.payload, "has_upstream")
+            and event.payload.has_upstream
+            and hasattr(event.payload, "upstream")
+            and event.payload.upstream != config.get("garden.name")
         ):
             # Do not process 2 hop garden events
             return True
@@ -1225,14 +1225,14 @@ def handle_event(event):
     ):
 
         if "entry_point_type" in event.metadata:
-            children = db.query(
+            downstream = db.query(
                 Garden,
-                filter_params={"connection_type__ne": "LOCAL", "has_parent": False},
+                filter_params={"connection_type__ne": "LOCAL", "has_upstream": False},
                 include_fields=["receiving_connections", "name"],
             )
 
-            for child in children:
-                for receiving in child.receiving_connections:
+            for downstream_garden in downstream:
+                for receiving in downstream_garden.receiving_connections:
                     # Due to HTTP being enabled by default, if STOMP is enabled
                     # duplicate sync events will be published. Since we don't
                     # know how to identify the correct entry point, we have
@@ -1240,7 +1240,7 @@ def handle_event(event):
                     if receiving.api == event.metadata[
                         "entry_point_type"
                     ] and receiving.status not in ["NOT_CONFIGURED", "DISABLED"]:
-                        garden_sync(child.name)
+                        garden_sync(downstream.name)
                         break
 
     if event.garden != config.get("garden.name"):
@@ -1259,20 +1259,20 @@ def handle_event(event):
                 logger.info(f"Garden sync event for {event.payload.name}")
 
                 try:
-                    # Check if child garden as deleted
+                    # Check if downstream garden was deleted
                     db_garden = get_garden(event.payload.name)
-                    for db_child in db_garden.children:
-                        child_deleted = True
-                        if event.payload.children:
-                            for event_child in event.payload.children:
-                                if db_child.name == event_child.name:
-                                    child_deleted = False
+                    for db_downstream in db_garden.downstream:
+                        downstream_deleted = True
+                        if event.payload.downstream:
+                            for event_child in event.payload.downstream:
+                                if db_downstream.name == event_child.name:
+                                    downstream_deleted = False
                                     break
-                        if child_deleted:
+                        if downstream_deleted:
                             logger.error(
-                                f"Unable to find {db_child.name} in Garden sync"
+                                f"Unable to find {db_downstream.name} in Garden sync"
                             )
-                            remove_garden(garden=db_child)
+                            remove_garden(garden=db_downstream)
                 except DoesNotExist:
                     pass
 
@@ -1283,7 +1283,7 @@ def handle_event(event):
         Events.GARDEN_REMOVED.name,
         Events.GARDEN_CREATED.name,
     ]:
-        # This publish garden event is to keep parent gardens in sync
+        # This publish garden event is to keep upstream gardens in sync
         if config.get("parent.stomp.enabled") or config.get("parent.http.enabled"):
             publish_garden()
     elif "GARDEN" in event.name and event.garden != event.payload.name:

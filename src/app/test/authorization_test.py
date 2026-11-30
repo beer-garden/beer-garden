@@ -924,7 +924,7 @@ class TestModelFilter:
             name="garden",
             receiving_connections=[base_connection],
             systems=[base_system],
-            children=[
+            downstream=[
                 Garden(
                     name="downstream",
                     receiving_connections=[base_connection],
@@ -957,8 +957,8 @@ class TestModelFilter:
 
         assert filtered_model
         assert not filtered_model.systems
-        assert filtered_model.children
-        assert filtered_model.children[0].systems
+        assert filtered_model.downstream
+        assert filtered_model.downstream[0].systems
 
     @pytest.mark.parametrize(
         "user,returned",

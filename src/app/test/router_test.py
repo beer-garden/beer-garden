@@ -126,8 +126,8 @@ class TestRequestRouting:
                 name="two_hop",
                 connection_type="REMOTE",
                 publishing_connections=[Connection(api="HTTP", status="RECEIVING")],
-                parent="one_hop",
-                has_parent=True,
+                upstream="one_hop",
+                has_upstream=True,
                 systems=[
                     BrewtilsSystem(
                         name="two_hop_system",
@@ -141,7 +141,7 @@ class TestRequestRouting:
             )
         )
 
-        one_hop.children = [two_hop_garden]
+        one_hop.downstream = [two_hop_garden]
         yield one_hop
 
     def test_cached_routes(self, localgarden, remotegarden):
@@ -168,7 +168,7 @@ class TestRequestRouting:
                     beer_garden.router.instance_id_routes[instance.id] == "somegarden"
                 )
 
-        for system in remotegarden.children[0].systems:
+        for system in remotegarden.downstream[0].systems:
             assert beer_garden.router.system_id_routes[system.id] == "two_hop"
             assert beer_garden.router.system_name_routes[str(system)] == "two_hop"
             for instance in system.instances:

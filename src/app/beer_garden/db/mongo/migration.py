@@ -1176,6 +1176,35 @@ def ensure_v3_30_model_migration():
             system_collection.bulk_write(updates, ordered=False)
             logger.warning(f"Migrating garden_name for {len(updates)} Systems")
 
+def ensure_v3_unknown_model_migration():
+    # Renames Garden has_parent to has_upstream
+    # Renames Garden parent to upstream
+    # Renames Garden children to downstream
+    db = get_db()
+    batch_size = config.get("db.prune.batch_size", default=-1)
+    
+    if contains_fields("garden", ["parent", "has_parent", "children"]):
+        logger.warning(
+            "Children or parent was found in Garden and will be renamed. This is most"
+            " likely because the database is using the old (v3.unknown) style of storing in"
+            " the database."
+        )
+        garden_updates = []
+        garden_collection = db.get_collection("garden")
+        for legacy_garden in garden_collection.find():
+            garden_updates.append(
+                UpdateOne(
+                    {"_id": legacy_garden["_id"]},
+                    {"$rename": {"parent": "upstream", "has_parent": "has_upstream", "children": "downstream"}},
+                )
+            )
+            if batch_size > 0 and len(garden_updates) > batch_size:
+                garden_collection.bulk_write(garden_updates, ordered=False)
+                garden_updates = []
+        if len(garden_updates) > 0:
+            garden_collection.bulk_write(garden_updates, ordered=False)
+            logger.warning(f"Migrating to upstream downstream for {len(garden_updates)} Gardens")
+
 
 def ensure_model_migration():
     """Ensures that the database is properly migrated. All migrations ran from this
@@ -1216,3 +1245,6 @@ def ensure_model_migration():
 
     # TODO Update Version Logic Above to migrate properly
     ensure_v3_XX_model_migration()
+
+    # TODO: Put this somewhere
+    ensure_v3_unknown_model_migration()

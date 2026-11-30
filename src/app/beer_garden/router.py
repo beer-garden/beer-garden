@@ -342,8 +342,8 @@ def update_api_heartbeat(operation: Operation):
 
                 # Will only support mapping 1 hop away legacy Garden Syncs
                 multi_hop_garden = True
-                for child in local_garden.children:
-                    if child.name == operation.model.payload.name:
+                for downstream in local_garden.downstream:
+                    if downstream.name == operation.model.payload.name:
                         logger.warning(
                             (
                                 "Legacy (3.16 or prior) GARDEN_SYNC operation "
@@ -416,7 +416,7 @@ def invalid_source_check(operation: Operation):
             ):
                 logger.error(
                     f"There is no configuration file for {operation.source_garden_name}, "
-                    "please validate your children directory for the correct file name"
+                    "please validate your downstream directory for the correct file name"
                 )
                 return True
 
@@ -488,8 +488,8 @@ def determine_route_garden(target_garden_name):
                 "receiving_connections__status",
                 "publishing_connections__api",
                 "publishing_connections__status",
-                "has_parent",
-                "parent",
+                "has_upstream",
+                "upstream",
             ],
         )
 
@@ -511,8 +511,8 @@ def determine_route_garden(target_garden_name):
             "been configured or the connection is DISABLED"
         )
 
-    if target_garden.has_parent and target_garden.parent != config.get("garden.name"):
-        return determine_route_garden(target_garden.parent)
+    if target_garden.has_upstream and target_garden.upstream != config.get("garden.name"):
+        return determine_route_garden(target_garden.upstream)
 
     return target_garden
 
@@ -623,15 +623,15 @@ def setup_routing():
         include_local=False,
     ):
         if garden.name != config.get("garden.name") and (
-            (garden.has_parent and garden.parent == config.get("garden.name"))
-            or not garden.has_parent
+            (garden.has_upstream and garden.upstream == config.get("garden.name"))
+            or not garden.has_upstream
         ):
 
             if (
                 garden.connection_type is not None
                 and garden.connection_type.casefold() != "local"
             ):
-                del garden.children
+                del garden.downstream
                 del garden.systems
 
                 with garden_lock:
@@ -712,9 +712,9 @@ def add_routing_garden(garden: Garden):
         for system in garden.systems:
             add_routing_system(system=system, garden_name=garden.name)
 
-    if garden.children:
-        for child in garden.children:
-            add_routing_garden(child)
+    if garden.downstream:
+        for downstream in garden.downstream:
+            add_routing_garden(downstream)
 
 
 def handle_event(event):
@@ -727,7 +727,7 @@ def handle_event(event):
             remove_routing_system(system=event.payload)
             return
 
-    # Here we want to handle sync events from immediate children only
+    # Here we want to handle sync events from immediate downstream only
     if (
         not event.error
         and (event.name == Events.GARDEN_SYNC.name)
@@ -759,21 +759,21 @@ def handle_event(event):
     ):
 
         # Only store the garden if it's 1 hop of the local garden
-        if not event.payload.has_parent or event.payload.parent == config.get(
+        if not event.payload.has_upstream or event.payload.upstream == config.get(
             "garden.name"
         ):
-            # To save memory, we need to remove children
+            # To save memory, we need to remove downstream
             if event.payload_type == "Garden":
-                del event.payload.children
+                del event.payload.downstream
                 del event.payload.systems
 
             if event.name == Events.GARDEN_CONFIGURED.name:
                 if event.payload.name != config.get("garden.name") and (
                     (
-                        event.payload.has_parent
-                        and event.payload.parent == config.get("garden.name")
+                        event.payload.has_upstream
+                        and event.payload.upstream == config.get("garden.name")
                     )
-                    or not event.payload.has_parent
+                    or not event.payload.has_upstream
                 ):
                     gardens[event.payload.name] = event.payload
 

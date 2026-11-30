@@ -870,9 +870,9 @@ class ModelFilter:
         Priority in checks:
             1. Check for Global Admin
             2. Check for Permission Level
-            3. Filter Children
+            3. Filter Downstream
             4. Filter Systems
-            5. Check Garden, if invalid and no systems or children remain, return None
+            5. Check Garden, if invalid and no systems or downstream remain, return None
         """
 
         if not skip_global and check_global_roles(
@@ -883,15 +883,15 @@ class ModelFilter:
         if not self._checks(user, permission_levels=permission_levels, **kwargs):
             return None
 
-        new_child_gardens = []
-        if garden.children:
-            for child in garden.children:
+        new_downstream_gardens = []
+        if garden.downstream:
+            for downstream_garden in garden.downstream:
                 filtered_garden = self._get_garden_filter(
-                    child, user, permission_levels, skip_global=True
+                    downstream_garden, user, permission_levels, skip_global=True
                 )
                 if filtered_garden:
-                    new_child_gardens.append(filtered_garden)
-            garden.children = new_child_gardens
+                    new_downstream_gardens.append(filtered_garden)
+            garden.downstream = new_downstream_gardens
 
         # Filter Garden Systems
         filter_systems = False
@@ -928,7 +928,7 @@ class ModelFilter:
                 garden.systems = new_systems
 
         if (
-            not garden.children
+            not garden.downstream
             and (not filter_systems or (filter_systems and len(garden.systems) == 0))
             and not self._checks(
                 user,

@@ -293,7 +293,7 @@ class TestGarden:
     v1_str = "v1"
     v2_str = "v2"
     garden_name = "test_garden"
-    child_garden_name = "child_garden"
+    downstream_garden_name = "child_garden"
 
     @classmethod
     def setup_class(cls):
@@ -312,9 +312,9 @@ class TestGarden:
     def child_system(self):
         return System(
             name="echoer",
-            namespace=self.child_garden_name,
+            namespace=self.downstream_garden_name,
             local=False,
-            garden_name=self.child_garden_name,
+            garden_name=self.downstream_garden_name,
         )
 
     @pytest.fixture
@@ -339,7 +339,7 @@ class TestGarden:
     @pytest.fixture
     def child_garden(self, child_system_v1):
         garden = Garden(
-            name=self.child_garden_name,
+            name=self.downstream_garden_name,
             connection_type="http",
             systems=[child_system_v1],
         ).save()

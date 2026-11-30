@@ -540,16 +540,16 @@ def generate_user_alias_mappings(
         target_garden (Garden): Target garden to compare against
         user_alias_mapping (list): Valid alias mappings for Target Garden
     """
-    if target_garden.children:
-        for child in target_garden.children:
+    if target_garden.downstream:
+        for downstream_garden in target_garden.downstream:
             for alias_user_map in user_alias_mapping:
-                if alias_user_map.target_garden == child.name:
+                if alias_user_map.target_garden == downstream_garden.name:
                     user.user_alias_mapping.append(alias_user_map)
-            generate_user_alias_mappings(user, child, user_alias_mapping)
+            generate_user_alias_mappings(user, downstream_garden, user_alias_mapping)
 
 
 def upstream_role_match(role: Role, target_garden: Garden) -> bool:
-    """Determine if role can be forwarded to Target Garden and children
+    """Determine if role can be forwarded to Target Garden and downstream
 
     Args:
         role (Role): Role to evaluate
@@ -561,9 +561,9 @@ def upstream_role_match(role: Role, target_garden: Garden) -> bool:
     if upstream_role_match_garden(role, target_garden):
         return True
 
-    if target_garden.children:
-        for child in target_garden.children:
-            if upstream_role_match(role, child):
+    if target_garden.downstream:
+        for downstream_garden in target_garden.downstream:
+            if upstream_role_match(role, downstream_garden):
                 return True
 
     return False
