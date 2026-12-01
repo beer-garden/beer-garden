@@ -217,7 +217,7 @@ class Application(StoppableThread):
         """
         self.logger.debug("Verifying database connection...")
         return self._progressive_backoff(
-            partial(db.check_connection, config.get("db")),
+            partial(db.check_connection),
             "Unable to connect to database, is it started?",
         )
 

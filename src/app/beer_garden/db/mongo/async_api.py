@@ -10,10 +10,13 @@ from bson.errors import InvalidId
 from bson.objectid import ObjectId
 from gridfs.asynchronous import AsyncGridFSBucket
 from gridfs.synchronous import GridFSBucket
-from pymongo import AsyncMongoClient, InsertOne, MongoClient, ReplaceOne, UpdateOne
-from pymongo.errors import DuplicateKeyError
+from pymongo import AsyncMongoClient, InsertOne, MongoClient, UpdateOne
+from pymongo.errors import ConnectionFailure, DuplicateKeyError
 
+import beer_garden
 import beer_garden.config as config
+from beer_garden.db.mongo.indexes import check_indexes, update_ttl_indexes
+from beer_garden.db.mongo.migration import ensure_model_migration
 from beer_garden.db.mongo.schema import (
     ModelItem,
     ModelType,
@@ -21,11 +24,24 @@ from beer_garden.db.mongo.schema import (
     get_collection_schema,
     to_brewtils,
 )
+from beer_garden.db.mongo.util import (
+    ensure_local_garden,
+    is_legacy_mongodb,
+    reset_last_configuration,
+)
 from beer_garden.errors import NotFoundException, NotUniqueException
 
 logger = logging.getLogger(__name__)
 async_db: Optional[AsyncMongoClient] = None
 sync_db: Optional[MongoClient] = None
+
+
+def get_db():
+    return sync_db
+
+
+def async_get_db():
+    return async_db
 
 
 def async_create_connection(db_config: Box = None) -> None:
@@ -72,8 +88,69 @@ def create_connection(db_config: Box = None) -> None:
     sync_db = sync_conn[config.get("name", db_config)]
 
 
+async def async_check_connection():
+    """Check connectivity to the mongo database
+
+    Returns:
+        bool: True if successful, False otherwise (unable to connect)
+
+    Raises:
+        Any pymongo error *except* ConnectionFailure
+    """
+
+    try:
+        # The ping command is lightweight and forces a server connection check
+        await async_db.admin.command("ping")
+        return True
+    except ConnectionFailure as ex:
+        logger.debug(ex)
+        return False
+
+
 def check_connection():
-    pass
+    """Check connectivity to the mongo database
+
+    Returns:
+        bool: True if successful, False otherwise (unable to connect)
+
+    Raises:
+        Any pymongo error *except* ConnectionFailure
+    """
+
+    try:
+        # The ping command is lightweight and forces a server connection check
+        sync_db.admin.command("ping")
+        return True
+    except ConnectionFailure as ex:
+        logger.debug(ex)
+        return False
+
+
+def initial_setup():
+    """Do everything necessary to ensure the database is in a 'good' state"""
+
+    ensure_model_migration(sync_db)
+
+    for doc in (
+        beer_garden.db.mongo.schema.Garden,
+        beer_garden.db.mongo.schema.Job,
+        beer_garden.db.mongo.schema.Request,
+        beer_garden.db.mongo.schema.System,
+        beer_garden.db.mongo.schema.UserToken,
+        beer_garden.db.mongo.schema.User,
+        beer_garden.db.mongo.schema.Role,
+        beer_garden.db.mongo.schema.Replication,
+        beer_garden.db.mongo.schema.Topic,
+    ):
+        check_indexes(doc, sync_db)
+
+    if not is_legacy_mongodb():
+        update_ttl_indexes(sync_db)
+
+    # This sets the last configuration for future migrations to reference
+    reset_last_configuration(sync_db)
+
+    ensure_local_garden(sync_db)
 
 
 def get_job_store():
@@ -736,6 +813,80 @@ def modify(obj: ModelItem, query=None, **kwargs) -> ModelItem:
     return to_brewtils(updated_model, schema)
 
 
+async def async_delete(obj: ModelItem) -> None:
+    """Delete an item from the database
+
+    Args:
+        obj: The Brewtils model to delete
+
+    Returns:
+        None
+
+    """
+    schema = get_collection_schema(obj)
+
+    await async_db[schema.collection].delete_one({"_id": ObjectId(obj.id)})
+
+
+def delete(obj: ModelItem) -> None:
+    """Delete an item from the database
+
+    Args:
+        obj: The Brewtils model to delete
+
+    Returns:
+        None
+
+    """
+    schema = get_collection_schema(obj)
+
+    sync_db[schema.collection].delete_one({"_id": ObjectId(obj.id)})
+
+
+async def async_reload(obj: ModelItem) -> ModelItem:
+    """Reload an item from the database
+
+    Args:
+        obj: The Brewtils model to reload
+
+    Returns:
+        The updated Brewtils model
+
+    """
+
+    return await async_query_unique(obj, raw_query={"_id": ObjectId(obj.id)})
+
+
+def reload(obj: ModelItem) -> ModelItem:
+    """Reload an item from the database
+
+    Args:
+        obj: The Brewtils model to reload
+
+    Returns:
+        The updated Brewtils model
+
+    """
+
+    return query_unique(obj, raw_query={"_id": ObjectId(obj.id)})
+
+
+async def async_distinct(brewtils_clazz: ModelItem, field: str) -> List:
+
+    schema = get_collection_schema(brewtils_clazz)
+
+    distinct = await async_db[schema.collection].distinct(field)
+    return distinct
+
+
+def distinct(brewtils_clazz: ModelItem, field: str) -> List:
+
+    schema = get_collection_schema(brewtils_clazz)
+
+    distinct = sync_db[schema.collection].distinct(field)
+    return distinct
+
+
 def _bulk_operations(objs: List[ModelItem]):
     bulk_operations = {}
 
@@ -828,17 +979,31 @@ def gridfs_exists(filter: dict) -> bool:
 
 
 async def async_gridfs_create(model: dict, **kwargs) -> str:
-    fs = AsyncGridFSBucket(async_db)
 
-    file_id = await fs.put(json.dumps(model), encoding="utf-8", **kwargs)
+    file_id = await async_gridfs_put(json.dumps(model), encoding="utf-8", **kwargs)
 
     return file_id
 
 
 def gridfs_create(model: dict, **kwargs) -> str:
+
+    file_id = gridfs_put(json.dumps(model), encoding="utf-8", **kwargs)
+
+    return file_id
+
+
+async def async_gridfs_put(content, **kwargs) -> str:
+    fs = AsyncGridFSBucket(async_db)
+
+    file_id = await fs.put(content, **kwargs)
+
+    return file_id
+
+
+def gridfs_put(content, **kwargs) -> str:
     fs = GridFSBucket(sync_db)
 
-    file_id = fs.put(json.dumps(model), encoding="utf-8", **kwargs)
+    file_id = fs.put(content, **kwargs)
 
     return file_id
 

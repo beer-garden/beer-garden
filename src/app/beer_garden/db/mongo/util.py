@@ -3,20 +3,28 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from brewtils.errors import ModelValidationError
-from brewtils.models import Event, Events
-from brewtils.models import Request as BrewtilsRequest
-from mongoengine.connection import get_connection
-from mongoengine.errors import DoesNotExist
+from brewtils.models import Connection, Event, Events
+from bson.objectid import ObjectId
 from packaging.version import Version
 
 import beer_garden
 import beer_garden.config as config
-from beer_garden.db.mongo.models import File, FileChunk, Request
+from beer_garden.db.mongo.schema import (
+    Configuration,
+    File,
+    FileChunk,
+    Garden,
+    Request,
+    System,
+    Topic,
+    from_brewtils,
+    to_brewtils,
+)
 
 logger = logging.getLogger(__name__)
 
 
-def ensure_local_garden():
+def ensure_local_garden(db_conn):
     """Creates an entry in the database for the local garden
 
     The local garden info is configured via the configuration file. Internally
@@ -24,12 +32,13 @@ def ensure_local_garden():
     we access them, etc. For that reason, we read the garden info from the configuration
     and create or update the Garden database entry for it.
     """
-    from .models import Connection, Garden
 
-    try:
-        garden = Garden.objects.get(connection_type="LOCAL")
-    except DoesNotExist:
-        garden = Garden(connection_type="LOCAL")
+    doc = db_conn[Garden.collection].find_one({"connection_type": "local"})
+    existing = doc is not None
+    if not existing:
+        doc = {"connection_type": "LOCAL"}
+
+    garden = to_brewtils(doc, Garden)
 
     garden.name = config.get("garden.name")
 
@@ -86,32 +95,36 @@ def ensure_local_garden():
 
     garden.version = beer_garden.__version__
 
-    garden.save()
+    if existing:
+        db_conn[Garden.collection].update_one(
+            filter={"connection_type": "local"}, update=from_brewtils(garden, Garden)
+        )
+    else:
+        db_conn[Garden.collection].insert_one(from_brewtils(garden, Garden))
 
 
-def is_legacy_mongodb():
-    mongo_version = get_connection().server_info().get("version", "0.0.0")
+def is_legacy_mongodb(db_conn):
+    mongo_version = db_conn.server_info().get("version", "0.0.0")
     # # Supports MongoGB 6.0+
     return Version(mongo_version) < Version("7.0.0")
 
 
-def reset_last_configuration():
-    from .models import Configuration
+def reset_last_configuration(db_conn):
 
-    Configuration.objects().delete()
+    db_conn[Configuration.collection].delete_many({})
 
     # We only want to save certain fields from the config
 
-    configuration = Configuration(
-        action_ttl=config.get("db.prune.ttl.action", default=-1),
-        info_ttl=config.get("db.prune.ttl.info", default=15),
-        file_ttl=config.get("db.prune.ttl.file", default=15),
-        version=str(beer_garden.__version__),
-    )
-    configuration.save()
+    configuration = {
+        "action_ttl": config.get("db.prune.ttl.action", default=-1),
+        "info_ttl": config.get("db.prune.ttl.info", default=15),
+        "file_ttl": config.get("db.prune.ttl.file", default=15),
+        "version": str(beer_garden.__version__),
+    }
+    db_conn[Configuration.collection].insert_one(configuration)
 
 
-def prune_topics():
+def prune_topics(db_conn):
     """
     Prune topics by removing invalid subscribers and deleting topics with no valid
     subscribers.
@@ -126,18 +139,20 @@ def prune_topics():
         None
     """
 
-    from .models import System, Topic
-
     command_hash = []
 
-    for system in System.objects(garden_name=config.get("garden.name")).only(
-        "garden_name",
-        "name",
-        "namespace",
-        "version",
-        "instances.name",
-        "commands.name",
+    for doc in db_conn[System.collection].find(
+        {"garden_name": config.get("garden.name")},
+        {
+            "garden_name": 1,
+            "name": 1,
+            "namespace": 1,
+            "version": 1,
+            "instances.name": 1,
+            "commands.name": 1,
+        },
     ):
+        system = to_brewtils(doc, System)
 
         for instance in system.instances:
             for command in system.commands:
@@ -150,8 +165,8 @@ def prune_topics():
 
     deleted_topic_count = 0
     deleted_subscriber_count = 0
-    for topic in Topic.objects():
-
+    for doc in db_conn[Topic.collection].find():
+        topic = to_brewtils(doc, Topic)
         valid_subscribers = []
         for subscriber in topic.subscribers:
             if subscriber.subscriber_type in ["GENERATED", "ANNOTATED"]:
@@ -165,17 +180,19 @@ def prune_topics():
                 valid_subscribers.append(subscriber)
 
         if len(topic.subscribers) > 0 and len(valid_subscribers) == 0:
-            topic.delete()
+            db_conn[Topic.collection].delete_one(filter={"_id": ObjectId(topic.id)})
             deleted_topic_count = deleted_topic_count + 1
         elif len(valid_subscribers) != len(topic.subscribers):
             topic.subscribers = valid_subscribers
-            topic.save()
+            db_conn[Topic.collection].update_one(
+                filter={"_id": ObjectId(topic.id)}, update=from_brewtils(topic, Topic)
+            )
             deleted_subscriber_count = deleted_subscriber_count + 1
 
     return deleted_topic_count, deleted_subscriber_count
 
 
-def unassign_files():
+def unassign_files(db_conn):
     # Pruning Orphaned Files that think they are associated with a Request or Job
     # but the Request or Job no longer exists in the database
 
@@ -183,13 +200,13 @@ def unassign_files():
         {
             "$match": {
                 "owner_type": "JOB",
-                "owner_id": {"$ne": None},
+                "job": {"$ne": None},
             }
         },
         {
             "$lookup": {
                 "from": "job",
-                "localField": "owner_id",
+                "localField": "job",
                 "foreignField": "_id",
                 "as": "lookup_result",
             }
@@ -201,7 +218,7 @@ def unassign_files():
     file_ids = []
     file_ids_str = []
 
-    for doc in File._get_collection().aggregate(job_pipeline):
+    for doc in db_conn[File.collection].aggregate(job_pipeline):
         file_ids.append(doc["_id"])
         file_ids_str.append(str(doc["_id"]))
 
@@ -210,7 +227,7 @@ def unassign_files():
 
         if batch_size > 0:
             for i in range(0, len(file_ids), batch_size):
-                File._get_collection().update_many(
+                db_conn[File.collection].update_many(
                     {"_id": {"$in": file_ids[i : i + batch_size]}},
                     {
                         "$unset": {
@@ -224,12 +241,12 @@ def unassign_files():
 
                 # Legacy code needs the owner field set to properly prune
                 if not is_legacy_mongodb():
-                    FileChunk._get_collection().update_many(
+                    db_conn[FileChunk.collection].update_many(
                         {"file_id": {"$in": file_ids_str[i : i + batch_size]}},
                         {"$unset": {"owner": ""}},
                     )
         else:
-            File._get_collection().update_many(
+            db_conn[File.collection].update_many(
                 {"_id": {"$in": file_ids}},
                 {
                     "$unset": {
@@ -243,7 +260,7 @@ def unassign_files():
 
             # Legacy code needs the owner field set to properly prune
             if not is_legacy_mongodb():
-                FileChunk._get_collection().update_many(
+                db_conn[FileChunk.collection].update_many(
                     {"file_id": {"$in": file_ids_str}}, {"$unset": {"owner": ""}}
                 )
         logger.error(f"{len(file_ids)} Files unassigned owners")
@@ -251,7 +268,7 @@ def unassign_files():
         logger.debug("No missed owners for Files")
 
 
-def cancel_local_outstanding():
+def cancel_local_outstanding(db_conn):
     """
     Helper function for run to mark requests still outstanding after a certain
     amount of time as canceled.
@@ -265,37 +282,51 @@ def cancel_local_outstanding():
     if cancel_threshold > 0:
         timeout = datetime.now(timezone.utc) - timedelta(minutes=cancel_threshold)
 
-        outstanding_requests = Request.objects.filter(
-            status__in=["IN_PROGRESS", "CREATED"],
-            updated_at__lte=timeout,
-            target_garden=config.get("garden.name"),
-        ).order_by("-updated_at")
+        outstanding_request_docs = (
+            db_conn[Request.collection]
+            .find(
+                {
+                    "status": {"$in": ["IN_PROGRESS", "CREATED"]},
+                    "updated_at": {"$lte": timeout},
+                    "target_garden": config.get("garden.name"),
+                }
+            )
+            .sort("updated_at", -1)
+        )
 
-        cancel_outstanding_requests(outstanding_requests)
+        cancel_outstanding_requests(outstanding_request_docs, db_conn)
 
 
 # Can be used to cancel outstanding requests for any query
-def cancel_outstanding_requests(outstanding_requests):
+def cancel_outstanding_requests(outstanding_request_docs, db_conn):
     from beer_garden.events import publish
 
     counter = 0
     try:
-        for request in outstanding_requests:
+        for request_doc in outstanding_request_docs:
             try:
+                request = to_brewtils(request_doc, Request)
+
                 request.status = "CANCELED"
                 request.status_updated_at = datetime.now(timezone.utc)
-                request.save()
+                db_conn[Request.collection].update_one(
+                    filter={"_id": request_doc["_id"]},
+                    update=from_brewtils(request, Request),
+                )
 
                 publish(
                     Event(
                         name=Events.REQUEST_CANCELED.name,
                         payload_type="Request",
-                        payload=BrewtilsRequest(
-                            id=request.id,
-                            status=request.status,
-                            status_updated_at=request.status_updated_at,
-                            metadata=request.metadata,
-                            target_garden=request.target_garden,
+                        payload=to_brewtils(
+                            {
+                                "_id": request_doc["_id"],
+                                "status": request.status,
+                                "status_updated_at": request.status_updated_at,
+                                "metadata": request.metadata,
+                                "target_garden": request.target_garden,
+                            },
+                            Request,
                         ),
                         metadata={"UI_RELOAD": True},
                     )
@@ -305,14 +336,6 @@ def cancel_outstanding_requests(outstanding_requests):
                 # If the Request was already cancelled or completed, then skip cancelling it
                 logger.error(
                     f"ModelValidationError: Failed to update outstanding Request {request.id}"
-                )
-            except DoesNotExist:
-                # If the Request was already deleted, then skip cancelling it
-                logger.error(
-                    (
-                        f"DoesNotExist: Attempted to update outstanding request {request.id} "
-                        "but does not exist in database"
-                    )
                 )
 
     finally:
