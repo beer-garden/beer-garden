@@ -6,6 +6,7 @@ import beer_garden.db.mongo.util
 
 from_brewtils = beer_garden.db.mongo.schema.from_brewtils
 to_brewtils = beer_garden.db.mongo.schema.to_brewtils
+combine_raw_query = beer_garden.db.mongo.api.combine_raw_query
 
 get_db = beer_garden.db.mongo.async_api.get_db
 async_get_db = beer_garden.db.mongo.async_api.async_get_db
@@ -55,8 +56,6 @@ async_modify = beer_garden.db.mongo.async_api.async_modify
 
 delete = beer_garden.db.mongo.async_api.delete
 async_delete = beer_garden.db.mongo.async_api.async_delete
-
-combine_raw_query = beer_garden.db.mongo.api.combine_raw_query
 
 prune_topics = beer_garden.db.mongo.util.prune_topics
 
