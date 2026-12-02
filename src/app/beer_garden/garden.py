@@ -1243,7 +1243,7 @@ def handle_event(event):
                     if receiving.api == event.metadata[
                         "entry_point_type"
                     ] and receiving.status not in ["NOT_CONFIGURED", "DISABLED"]:
-                        garden_sync(downstream.name)
+                        garden_sync(downstream_garden.name)
                         break
 
     if event.garden != config.get("garden.name"):

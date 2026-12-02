@@ -187,7 +187,6 @@ def create_connection(connection_alias: str = "default", db_config: Box = None) 
 def initial_setup():
     """Do everything necessary to ensure the database is in a 'good' state"""
 
-    logger.info("Calling model migration")
     ensure_model_migration()
 
     for doc in (
