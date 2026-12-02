@@ -450,18 +450,15 @@ _GARDEN_SPEC = {
     },
 }
 
-_DOWNSTREAM_GARDEN_SPEC = {
+_CHILDREN_GARDEN_SPEC = {
     "type": "dict",
-    "previous_names": ["children"],
     "items": {
         "directory": {
             "type": "str",
             "required": False,
             "default": "./children",
-            "description": "Directory where downstream garden configs are located",
+            "description": "Directory where child garden configs are located",
             "alt_env_names": [
-                "DOWNSTREAM_CONFIG_DIRECTORY",
-                "BG_DOWNSTREAM_CONFIG_DIRECTORY",
                 "CHILDREN_CONFIG_DIRECTORY",
                 "BG_CHILDREN_CONFIG_DIRECTORY",
             ],
@@ -1204,9 +1201,8 @@ _ENTRY_SPEC = {
     },
 }
 
-_UPSTREAM_SPEC = {
+_PARENT_SPEC = {
     "type": "dict",
-    "previous_names": ["parent"],
     "items": {
         "http": {
             "type": "dict",
@@ -1214,7 +1210,7 @@ _UPSTREAM_SPEC = {
                 "enabled": {
                     "type": "bool",
                     "default": False,
-                    "description": "Publish events to upstream garden over HTTP",
+                    "description": "Publish events to parent garden over HTTP",
                 },
                 "host": {
                     "type": "str",
@@ -1316,7 +1312,7 @@ _UPSTREAM_SPEC = {
             "default": 15,
             "description": (
                 "Number of minutes to wait before sending "
-                "Garden Sync event to upstream"
+                "Garden Sync event to parent"
             ),
         },
         "stomp": {
@@ -1325,7 +1321,7 @@ _UPSTREAM_SPEC = {
                 "enabled": {
                     "type": "bool",
                     "default": False,
-                    "description": "Publish events to upstream garden over STOMP",
+                    "description": "Publish events to parent garden over STOMP",
                 },
                 "host": {
                     "type": "str",
@@ -1778,7 +1774,7 @@ _REPLICATION_SPEC = {
 
 _SPECIFICATION = {
     "auth": _AUTH_SPEC,
-    "downstream": _DOWNSTREAM_GARDEN_SPEC,
+    "children": _CHILDREN_GARDEN_SPEC,
     "configuration": _META_SPEC,
     "db": _DB_SPEC,
     "entry": _ENTRY_SPEC,
@@ -1786,7 +1782,7 @@ _SPECIFICATION = {
     "log": _LOG_SPEC,
     "metrics": _METRICS_SPEC,
     "mq": _MQ_SPEC,
-    "upstream": _UPSTREAM_SPEC,
+    "parent": _PARENT_SPEC,
     "plugin": _PLUGIN_SPEC,
     "request_validation": _REQUEST_VALIDATION_SPEC,
     "scheduler": _SCHEDULER_SPEC,

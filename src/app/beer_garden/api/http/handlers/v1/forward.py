@@ -13,7 +13,7 @@ class ForwardAPI(AuthorizationHandler):
     async def post(self):
         """
         ---
-        summary: Forward a request from an upstream or downstream BG instance
+        summary: Forward a request from a parent or child BG instance
         description: |
             When a Beer Garden needs to forward a request, this API will support routing
             to all CRUD actions exposed by the entry points.

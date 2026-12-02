@@ -31,7 +31,7 @@ def run(ep_conn):
 
     initialize_elastic_client("stomp")
     entry_config = config.get("entry.stomp")
-    upstream_config = config.get("upstream.stomp")
+    parent_config = config.get("parent.stomp")
     garden_name = config.get("garden.name")
 
     if entry_config.get("enabled"):
@@ -39,9 +39,9 @@ def run(ep_conn):
             stomp_config=entry_config, name=f"{garden_name}_entry", is_main=True
         )
 
-    if upstream_config.get("enabled"):
+    if parent_config.get("enabled"):
         conn_manager.add_connection(
-            stomp_config=upstream_config, name=f"{garden_name}_upstream", is_main=True
+            stomp_config=parent_config, name=f"{garden_name}_parent", is_main=True
         )
 
     for garden in get_gardens(include_local=False):

@@ -6,7 +6,7 @@ The garden service is responsible for:
 * Generating local `Garden` record
 * Getting `Garden` objects from the database
 * Updating `Garden` objects in the database
-* Responding to `Garden` sync requests and forwarding request to downstream
+* Responding to `Garden` sync requests and forwarding request to children
 * Handling `Garden` events
 """
 
@@ -378,7 +378,7 @@ def check_garden_receiving_heartbeat(
         connection = Connection(api=api, status="DISABLED")
 
         # Check if there is a config file
-        path = Path(f"{config.get('downstream.directory')}/{garden.name}.yaml")
+        path = Path(f"{config.get('children.directory')}/{garden.name}.yaml")
         if path.exists():
             garden_config = config.load_child(path)
             if config.get("receiving", config=garden_config):
@@ -800,7 +800,7 @@ def update_garden_receiving(
 
 
 def load_garden_file(garden: Garden):
-    path = Path(f"{config.get('downstream.directory')}/{garden.name}.yaml")
+    path = Path(f"{config.get('children.directory')}/{garden.name}.yaml")
 
     http_publishing_connection = Connection(
         api="HTTP", status="CONFIGURATION_ERROR", status_info=StatusInfo()
@@ -985,11 +985,11 @@ def load_garden_config(garden: Garden = None, garden_name: str = None):
 
 
 def rescan(sync_gardens: bool = False):
-    if config.get("downstream.directory"):
+    if config.get("children.directory"):
         loaded_gardens = []
-        downstream_directory = Path(config.get("downstream.directory"))
-        if downstream_directory.exists():
-            for path in downstream_directory.iterdir():
+        children_directory = Path(config.get("children.directory"))
+        if children_directory.exists():
+            for path in children_directory.iterdir():
                 path_parts = path.parts
 
                 if len(path_parts) == 0:
@@ -1044,7 +1044,7 @@ def rescan(sync_gardens: bool = False):
                 loaded_gardens.append(garden.name)
         else:
             logger.error(
-                f"Unable to find Downstream directory: {str(downstream_directory.resolve())}"
+                f"Unable to find Children directory: {str(children_directory.resolve())}"
             )
 
         if sync_gardens:
@@ -1201,10 +1201,10 @@ def handle_event_filter(event):
                 Events.GARDEN_REMOVED.name,
                 Events.GARDEN_CREATED.name,
             ]
-            and not config.get("upstream.stomp.enabled")
-            and not config.get("upstream.http.enabled")
+            and not config.get("parent.stomp.enabled")
+            and not config.get("parent.http.enabled")
         ):
-            # No upstream to publish to, so we can skip these events
+            # No parent to publish to, so we can skip these events
             return True
 
     return False
@@ -1214,7 +1214,7 @@ def handle_event(event):
     """Handle garden-related events
 
     For GARDEN events we only care about events originating from downstream. We also
-    only care about immediate downstream, not 2-hop downstream.
+    only care about immediate children, not grandchildren.
 
     Whenever a garden event is detected we should update that garden's database
     representation.
@@ -1243,7 +1243,7 @@ def handle_event(event):
                     if receiving.api == event.metadata[
                         "entry_point_type"
                     ] and receiving.status not in ["NOT_CONFIGURED", "DISABLED"]:
-                        garden_sync(downstream_garden.name)
+                        garden_sync(downstream.name)
                         break
 
     if event.garden != config.get("garden.name"):
@@ -1287,7 +1287,7 @@ def handle_event(event):
         Events.GARDEN_CREATED.name,
     ]:
         # This publish garden event is to keep upstream gardens in sync
-        if config.get("upstream.stomp.enabled") or config.get("upstream.http.enabled"):
+        if config.get("parent.stomp.enabled") or config.get("parent.http.enabled"):
             publish_garden()
     elif "GARDEN" in event.name and event.garden != event.payload.name:
         if event.name in (Events.GARDEN_UPDATED.name,):

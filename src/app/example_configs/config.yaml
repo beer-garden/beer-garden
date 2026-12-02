@@ -1,19 +1,9 @@
 auth:
+  enabled: false
+
   authentication_handlers:
     basic:
       enabled: true
-    ldap:
-      base_dn: dc=example,dc=com
-      default_user_roles:
-      - read_only
-      enabled: false
-      host: localhost
-      port: 389
-      roles_search_base: dc=example,dc=com
-      use_full_user_dn: false
-      use_ssl: false
-      user_attributes: ou=Users
-      user_prefix: uid
     trusted_header:
       create_users: true
       enabled: false
@@ -21,11 +11,27 @@ auth:
       user_local_roles_header: bg-user-local-roles
       user_upstream_roles_header: bg-user-upstream-roles
       username_header: bg-username
+    ldap:
+      enabled: false
+      host: localhost
+      port: 389
+      base_dn: dc=example,dc=com
+      user_prefix: uid
+      user_attributes: ou=Users
+      use_ssl: false
+      use_full_user_dn: false
+      roles_search_base: dc=example,dc=com
+      default_user_roles:
+      - read_only
+    
   default_admin:
     password: password
     username: admin
-  enabled: false
+
   role_definition_file: example_configs/roles.yaml
+  user_definition_file: example_configs/users.yaml
+
+  token_secret: IAMSUPERSECRET
   token_access_ttl:
     garden_admin: 15
     operator: 15
@@ -36,26 +42,24 @@ auth:
     operator: 720
     plugin_admin: 720
     read_only: 720
-  token_secret: IAMSUPERSECRET
-  user_definition_file: example_configs/users.yaml
+children:
+  directory: ./children
 db:
   connection:
-    authentication_source: admin
     host: localhost
     password: null
     port: 27017
     username: null
+    authentication_source: admin
   name: beer_garden
   prune:
     batch_size: -1
-    in_progress_request_expiration: 180
     interval: 15
+    in_progress_request_expiration: 180
     ttl:
       action: -1
       file: 15
       info: 15
-downstream:
-  directory: ./downstream
 entry:
   http:
     enabled: true
@@ -126,55 +130,7 @@ mq:
   heartbeat_interval: 3600
   host: localhost
   virtual_host: /
-plugin:
-  allow_command_updates: false
-  local:
-    auth:
-      password: password
-      username: plugin_admin
-    capture_streams: false
-    directory: ./plugins
-    host_env_vars: []
-    logging:
-      config_file: example_configs/local-plugin-logging.yaml
-      fallback_level: INFO
-    max_concurrent: 5
-    timeout:
-      shutdown: 10
-      startup: 2
-  mq:
-    host: localhost
-  remote:
-    logging:
-      config_file: example_configs/remote-plugin-logging.yaml
-      fallback_level: INFO
-  status_heartbeat: 5
-  status_history: 5
-  status_timeout: 30
-replication:
-  enabled: false
-request_validation:
-  dynamic_choices:
-    command:
-      timeout: 10
-    url:
-      ca_cert: null
-      ca_verify: true
-scheduler:
-  job_defaults:
-    coalesce: true
-    max_instances: 3
-  job_startup_file: example_configs/scheduled_jobs.json
-  max_workers: 10
-ui:
-  auto_refresh: false
-  cors_enabled: true
-  debug_mode: true
-  execute_javascript: false
-  icon_default: fa-beer
-  name: Beer Garden
-  search_delay: 400
-upstream:
+parent:
   http:
     access_token: null
     api_version: 1
@@ -193,18 +149,66 @@ upstream:
     url_prefix: /
     username: null
   skip_events: []
+  sync_interval: 15
   stomp:
     enabled: false
     headers: []
     host: localhost
-    password: null
+    password: password
     port: 61613
-    send_destination: null
+    send_destination: Beer_Garden_Operations_Parent
     ssl:
       ca_cert: null
       client_cert: null
       client_key: null
       use_ssl: false
-    subscribe_destination: null
-    username: null
-  sync_interval: 15
+    subscribe_destination: Beer_Garden_Forward_Parent
+    username: beer_garden
+plugin:
+  allow_command_updates: false
+  local:
+    auth:
+      password: password
+      username: plugin_admin
+    directory: ./plugins
+    host_env_vars: []
+    capture_streams: false
+    logging:
+      config_file: example_configs/local-plugin-logging.yaml
+      fallback_level: INFO
+    max_concurrent: 5
+    timeout:
+      shutdown: 10
+      startup: 2
+  mq:
+    host: localhost
+  remote:
+    logging:
+      config_file: example_configs/remote-plugin-logging.yaml
+      fallback_level: INFO
+  status_heartbeat: 5
+  status_timeout: 30
+  status_history: 5
+replication:
+  enabled: false
+request_validation:
+  dynamic_choices:
+    command:
+      timeout: 10
+    url:
+      ca_cert: null
+      ca_verify: true
+scheduler:
+  job_defaults:
+    coalesce: true
+    max_instances: 3
+  max_workers: 10
+  job_startup_file: example_configs/scheduled_jobs.json
+ui:
+  cors_enabled: true
+  debug_mode: true
+  execute_javascript: false
+  icon_default: fa-beer
+  name: Beer Garden
+  auto_refresh: false
+  search_delay: 400

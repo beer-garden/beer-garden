@@ -115,13 +115,13 @@ def ensure_v3_24_model_migration():
         garden_collection = db.get_collection("garden")
 
         if garden_collection.count_documents({}) > 1:
-            if not os.path.exists(config.get("downstream.directory")):
-                os.makedirs(config.get("downstream.directory"))
+            if not os.path.exists(config.get("children.directory")):
+                os.makedirs(config.get("children.directory"))
 
             for legacy_garden in garden_collection.find():
                 if legacy_garden["connection_type"] != "LOCAL":
                     if not Path(
-                        f"{config.get('downstream.directory')}/{legacy_garden['name']}.yaml"
+                        f"{config.get('children.directory')}/{legacy_garden['name']}.yaml"
                     ).exists():
                         garden_file_data = {"receiving": False, "publishing": False}
 
@@ -137,11 +137,11 @@ def ensure_v3_24_model_migration():
                         logger.warning(
                             (
                                 "Mapping Child Config: "
-                                f"{config.get('downstream.directory')}/{legacy_garden['name']}.yaml"
+                                f"{config.get('children.directory')}/{legacy_garden['name']}.yaml"
                             )
                         )
                         with open(
-                            f"{config.get('downstream.directory')}/{legacy_garden['name']}.yaml",
+                            f"{config.get('children.directory')}/{legacy_garden['name']}.yaml",
                             "w+",
                         ) as ff:
                             yaml.dump(garden_file_data, ff, allow_unicode=True)
