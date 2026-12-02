@@ -35,9 +35,9 @@ logger = logging.getLogger(__name__)
 
 """
 User Actions should never throw Events. These events get broadcasted to the UI. This
-could cause issues in scenarios where a child garden has authentication and the parent
-does not. Where anyone monitoring the parent events could see unfiltered user updates
-on child.
+could cause issues in scenarios where a downstream garden has authentication and the upstream
+does not. Where anyone monitoring the upstream events could see unfiltered user updates
+on downstream.
 """
 
 

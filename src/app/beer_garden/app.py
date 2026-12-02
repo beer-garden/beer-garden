@@ -302,8 +302,8 @@ class Application(StoppableThread):
         for helper_thread in self.helper_threads:
             helper_thread.start()
 
-        if config.get("parent.stomp.enabled") or config.get("parent.http.enabled"):
-            self.logger.debug("Publishing to Parent that we are online")
+        if config.get("upstream.stomp.enabled") or config.get("upstream.http.enabled"):
+            self.logger.debug("Publishing to Upstream that we are online")
             beer_garden.garden.publish_garden()
 
         self.logger.info("All set! Let me know if you need anything else!")
@@ -438,8 +438,8 @@ class Application(StoppableThread):
         # Register the callback processor
         beer_garden.events.handlers.add_internal_events_handler(event_manager)
 
-        # Set up parent connection
-        cfg = config.get("parent.http")
+        # Set up upstream connection
+        cfg = config.get("upstream.http")
         if config.get("enabled", cfg):
 
             def reconnect_action():

@@ -55,9 +55,9 @@ def _remove_garden_history(garden: Garden):
         for publishing_connection in garden["publishing_connections"]:
             publishing_connection = _remove_status_info_history(publishing_connection)
 
-    if "children" in garden:
-        for child in garden["children"]:
-            child = _remove_garden_history(child)
+    if "downstream" in garden:
+        for downstream_garden in garden["downstream"]:
+            downstream_garden = _remove_garden_history(downstream_garden)
 
     return garden
 
