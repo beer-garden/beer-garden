@@ -71,25 +71,35 @@ function CommandCreate({
         requestCommand?.namespace &&
         requestCommand?.version
       ) {
-        const latestSystem = DetermineLatestSystemVersion(
-          systems,
-          requestCommand?.systemName,
-          requestCommand?.namespace,
-          requestCommand?.version,
-        );
+        try {
+          const latestSystem = DetermineLatestSystemVersion(
+            systems,
+            requestCommand?.systemName,
+            requestCommand?.namespace,
+            requestCommand?.version,
+          );
 
-        if (latestSystem && latestSystem.instances) {
-          latestSystem.instances.forEach((instance) => {
-            if (instance.name === requestCommand?.instance) {
-              if (latestSystem.commands) {
-                latestSystem.commands.forEach((command) => {
-                  if (command.name === requestCommand?.command) {
-                    setCommand(command);
-                    return;
-                  }
-                });
+          if (latestSystem && latestSystem.instances) {
+            latestSystem.instances.forEach((instance) => {
+              if (instance.name === requestCommand?.instance) {
+                if (latestSystem.commands) {
+                  latestSystem.commands.forEach((command) => {
+                    if (command.name === requestCommand?.command) {
+                      setCommand(command);
+                      return;
+                    }
+                  });
+                }
               }
-            }
+            });
+          }
+        } catch {
+          showSnackbar({
+            severity: "error",
+            summary: "Error",
+            detail: `Unable to find commands for system: ${requestCommand?.namespace ?? ""} 
+            ${requestCommand?.systemName ?? ""} ${requestCommand?.version ?? ""}`,
+            life: 3000,
           });
         }
       }

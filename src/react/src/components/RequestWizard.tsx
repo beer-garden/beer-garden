@@ -588,6 +588,7 @@ function RequestWizard({
       command: command?.name,
     });
     setActiveIndex((index) => index + 1);
+    setShowCreateRequest(true);
   };
 
   const cleanForm = () => {
