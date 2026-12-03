@@ -944,7 +944,7 @@ def process_request(
         ) from ex
 
     # Metrics
-    request_created(request)
+    # request_created(request)
 
     return request
 
@@ -1324,7 +1324,7 @@ def start_request(request_id: str = None, request: Request = None) -> Request:
     request = save_request(request)
 
     # Metrics
-    request_started(request)
+    # request_started(request)
 
     return request
 
@@ -1362,7 +1362,7 @@ def complete_request(
     request = save_request(request)
 
     # Metrics
-    request_completed(request)
+    # request_completed(request)
 
     return request
 

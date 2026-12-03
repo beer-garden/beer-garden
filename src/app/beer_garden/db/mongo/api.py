@@ -421,6 +421,8 @@ def _query_variables(model_class: ModelType, **kwargs):
     ):
         find_kwargs["hint"] = hint
 
+    if filter is None:
+        filter = {}
     return (schema, filter, find_fields, find_kwargs, length)
 
 
@@ -468,7 +470,10 @@ def count(
     """
     schema, filter, *_ = _query_variables(model_class, **kwargs)
 
-    total = get_db()[schema.collection].count_documents(filter)
+    try:
+        total = get_db()[schema.collection].count_documents(filter)
+    except Exception as ex:
+        raise ex
 
     if total is None:
         return 0
