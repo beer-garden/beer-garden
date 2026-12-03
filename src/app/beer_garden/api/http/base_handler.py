@@ -19,8 +19,6 @@ from brewtils.errors import (
 )
 from marshmallow import Schema
 from marshmallow.exceptions import ValidationError as MarshmallowValidationError
-from mongoengine.errors import DoesNotExist, NotUniqueError
-from mongoengine.errors import ValidationError as MongoValidationError
 from tornado.web import HTTPError, RequestHandler
 
 import beer_garden.api.http
@@ -66,7 +64,6 @@ class BaseHandler(RequestHandler):
 
     error_map = {
         MarshmallowValidationError: {"status_code": 400},
-        MongoValidationError: {"status_code": 400},
         ModelError: {"status_code": 400},
         RoutingRequestException: {"status_code": 400},
         ModelValidationError: {"status_code": 400},
@@ -74,13 +71,11 @@ class BaseHandler(RequestHandler):
         AuthorizationRequired: {"status_code": 401},
         RequestForbidden: {"status_code": 403},
         InvalidAuthorizationException: {"status_code": 403},
-        DoesNotExist: {"status_code": 404, "message": "Resource does not exist"},
+        NotFoundException: {"status_code": 404, "message": "Resource does not exist"},
         NotFoundError: {"status_code": 404},
-        NotFoundException: {"status_code": 404},
         WaitExceededError: {"status_code": 504, "message": "Max wait time exceeded"},
         ConflictError: {"status_code": 409},
-        NotUniqueException: {"status_code": 409},
-        NotUniqueError: {"status_code": 409, "message": "Resource already exists"},
+        NotUniqueException: {"status_code": 409, "message": "Resource already exists"},
         EndpointRemovedException: {"status_code": 410, "message": "Endpoint removed"},
         RequestPublishException: {"status_code": 502},
         RoutingException: {"status_code": 500},

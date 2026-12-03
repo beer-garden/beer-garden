@@ -6,6 +6,7 @@ from brewtils.errors import ModelValidationError
 from brewtils.models import Connection, Event, Events
 from bson.objectid import ObjectId
 from packaging.version import Version
+from pymongo import MongoClient
 
 import beer_garden
 import beer_garden.config as config
@@ -33,7 +34,7 @@ def ensure_local_garden(db_conn):
     and create or update the Garden database entry for it.
     """
 
-    doc = db_conn[Garden.collection].find_one({"connection_type": "local"})
+    doc = db_conn[Garden.collection].find_one({"connection_type": "LOCAL"})
     existing = doc is not None
     if not existing:
         doc = {"connection_type": "LOCAL"}
@@ -97,14 +98,26 @@ def ensure_local_garden(db_conn):
 
     if existing:
         db_conn[Garden.collection].update_one(
-            filter={"connection_type": "local"}, update=from_brewtils(garden, Garden)
+            filter={"connection_type": "local"}, update={"$set":from_brewtils(garden, Garden)}
         )
     else:
         db_conn[Garden.collection].insert_one(from_brewtils(garden, Garden))
 
 
-def is_legacy_mongodb(db_conn):
-    mongo_version = db_conn.server_info().get("version", "0.0.0")
+def is_legacy_mongodb():
+    db_config = config.get("db")
+
+    sync_conn = MongoClient(
+        host=config.get("connection.host", db_config),
+        port=config.get("connection.port", db_config),
+        username=config.get("connection.username", db_config),
+        password=config.get("connection.password", db_config),
+        authSource=config.get("connection.authentication_source", db_config),
+        tz_aware=True,
+    )
+
+    mongo_version = sync_conn.server_info().get("version", "0.0.0")
+    sync_conn.close()
     # # Supports MongoGB 6.0+
     return Version(mongo_version) < Version("7.0.0")
 

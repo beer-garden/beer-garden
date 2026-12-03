@@ -259,7 +259,7 @@ def _setup_application():
         io_loop = IOLoop.current()
 
     # Set up async connection
-    db.async_create_connection(db_config=beer_garden.config.get("db"))
+    # db.async_create_connection(db_config=beer_garden.config.get("db"))
 
     auth_config = config.get("auth")
     if not auth_config.token_secret:

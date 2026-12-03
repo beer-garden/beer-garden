@@ -4,7 +4,8 @@ from typing import List
 
 from brewtils.errors import PluginError
 from brewtils.models import Event, Garden, Subscriber, System, Topic
-from mongoengine import DoesNotExist
+
+from beer_garden.errors import NotFoundException
 
 import beer_garden.config as config
 import beer_garden.db.api as db
@@ -33,7 +34,7 @@ def create_topic(new_topic: Topic) -> Topic:
         if do_update:
             return update_topic(topic)
         return topic
-    except DoesNotExist:
+    except NotFoundException:
         return db.create(new_topic)
 
 

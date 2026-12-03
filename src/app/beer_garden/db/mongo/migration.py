@@ -10,7 +10,16 @@ from pymongo.errors import PyMongoError
 
 import beer_garden
 import beer_garden.config as config
-from beer_garden.db.mongo.schema import File, FileChunk, Garden, Request, Role, System
+from beer_garden.db.mongo.schema import (
+    File,
+    FileChunk,
+    Garden,
+    Request,
+    Role,
+    System,
+    User,
+    UserToken,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +107,7 @@ def ensure_v3_24_model_migration(db_conn):
     """Ensures that the Garden model migration to yaml configs"""
 
     # Look for 3.23 fields
-    if contains_field("garden", "connection_params", db_conn):
+    if contains_field(Garden.collection, "connection_params", db_conn):
         import os
         from pathlib import Path
 
@@ -186,9 +195,9 @@ def ensure_v3_27_model_migration(db_conn):
 
     # Look for 3.26 fields
     if (
-        contains_field("role", "permissions")
-        or contains_field("user", "role_assignments")
-        or contains_field("user_token", "user")
+        contains_field(Role.collection, "permissions", db_conn)
+        or contains_field(User.collection, "role_assignments", db_conn)
+        or contains_field(UserToken.collection, "user", db_conn)
     ):
         logger.warning(
             "Encountered an error loading Roles or Users or User Tokens. This is most"
@@ -209,7 +218,7 @@ def ensure_v3_27_model_migration(db_conn):
 def ensure_v3_29_model_migration(db_conn):
 
     batch_size = config.get("db.prune.batch_size", default=-1)
-    if missing_field("request", "command_display_name"):
+    if missing_field("request", "command_display_name", db_conn):
         logger.warning(
             "Command display name was not found in Requests and will be added. This is most"
             " likely because the database is using the old (v3.29) style of storing in"
@@ -269,7 +278,7 @@ def ensure_v3_XX_model_migration(db_conn):
 
     batch_size = config.get("db.prune.batch_size", default=-1)
 
-    if contains_fields(Garden.collection, ["systems"]):
+    if contains_fields(Garden.collection, ["systems"], db_conn):
         garden_collection = db_conn[Garden.collection]
         result = garden_collection.update_many({}, {"$unset": {"systems": ""}})
         logger.info(f"Migrating {result.modified_count} Gardens to remove Systems Ref.")
@@ -288,7 +297,7 @@ def ensure_v3_XX_model_migration(db_conn):
     file_chunks_collection = db_conn[FileChunk.collection]
     raw_file_collection = db_conn["raw_file"]
 
-    if contains_field(Request.collection, "output_gridfs"):
+    if contains_field(Request.collection, "output_gridfs", db_conn):
 
         output_gridfs_count = request_collection.count_documents(
             {"output_gridfs": {"$exists": True}}
@@ -371,7 +380,7 @@ def ensure_v3_XX_model_migration(db_conn):
                     )
                     request_updates = []
 
-    if contains_field(Request.collection, "parameters_gridfs"):
+    if contains_field(Request.collection, "parameters_gridfs", db_conn):
 
         parameters_gridfs_count = request_collection.count_documents(
             {"parameters_gridfs": {"$exists": True}}
@@ -454,7 +463,7 @@ def ensure_v3_XX_model_migration(db_conn):
                     )
                     gridfs_chunks_updates = []
 
-    if contains_field(File.collection, "request"):
+    if contains_field(File.collection, "request", db_conn):
         file_count = file_collection.count_documents({"request": {"$exists": True}})
         logger.warning(
             f"File request DBRef was found in {file_count} Files and"
@@ -503,7 +512,7 @@ def ensure_v3_XX_model_migration(db_conn):
                     )
                     file_chunks_updates = []
 
-    if contains_field(File.collection, "job"):
+    if contains_field(File.collection, "job", db_conn):
         file_count = file_collection.count_documents({"job": {"$exists": True}})
         logger.warning(
             f"File job DBRef was found in {file_count} Files and will be migrated to owner_id."
@@ -549,7 +558,7 @@ def ensure_v3_XX_model_migration(db_conn):
                     )
                     file_chunks_updates = []
 
-    if contains_field("raw_file", "request"):
+    if contains_field("raw_file", "request", db_conn):
         raw_file_count = file_collection.count_documents({"request": {"$exists": True}})
         logger.warning(
             f"Raw File request DBRef was found in {raw_file_count} Files and will be"
@@ -719,7 +728,9 @@ def ensure_v3_30_model_migration(db_conn):
         {"$set": {"target_garden": config.get("garden.name")}},
     )
 
-    if contains_fields("garden", ["status", "status_info", "namespaces"]):
+    if contains_fields(
+        Garden.collection, ["status", "status_info", "namespaces"], db_conn
+    ):
         logger.warning(
             "Status or namespaces was found in Garden and will be removed. This is most"
             " likely because the database is using the old (v3.29) style of storing in"
@@ -740,7 +751,7 @@ def ensure_v3_30_model_migration(db_conn):
         if len(garden_updates) > 0:
             garden_collection.bulk_write(garden_updates, ordered=False)
 
-    if missing_field("request", "root_command_type"):
+    if missing_field("request", "root_command_type", db_conn):
         logger.warning(
             "Root Command Type was not found in Requests and will be added."
             " This is most likely because the database is using the old (v3.29) style of"
@@ -782,7 +793,7 @@ def ensure_v3_30_model_migration(db_conn):
             request_collection.bulk_write(updates, ordered=False)
             logger.warning(f"Migrating root_command_type for {len(updates)} Requests")
 
-    if missing_field(File.collection, "root_command_type"):
+    if missing_field(File.collection, "root_command_type", db_conn):
         logger.warning(
             "Root Command Type was not found in File/File Chunk and will be added."
             " This is most likely because the database is using the old (v3.29) style of"
@@ -864,7 +875,7 @@ def ensure_v3_30_model_migration(db_conn):
             file_updates = []
             file_chunk_updates = []
 
-    if missing_field("raw_file", "root_command_type"):
+    if missing_field("raw_file", "root_command_type", db_conn):
         logger.warning(
             "Root Command Type was not found in File/File Chunk and will be added."
             " This is most likely because the database is using the old (v3.29) style of"
@@ -994,7 +1005,7 @@ def ensure_v3_30_model_migration(db_conn):
             )
             gridfs_chunk_updates = []
 
-    if missing_field("fs.files", "root_command_type"):
+    if missing_field("fs.files", "root_command_type", db_conn):
 
         logger.warning(
             "Root Command Type was not found in GridFS and will be added."
@@ -1117,7 +1128,7 @@ def ensure_v3_30_model_migration(db_conn):
             )
             gridfs_chunk_updates = []
 
-    if missing_field("system", "garden_name"):
+    if missing_field("system", "garden_name", db_conn):
         logger.warning(
             "Garden Name was not found in Systems and will be added."
             " This is most likely because the database is using the old (v3.29) style of"

@@ -16,8 +16,8 @@ from brewtils.models import (
     Operation,
     Request,
 )
-from mongoengine.errors import ValidationError
-from mongoengine.fields import ObjectIdField
+from bson import ObjectId
+from bson.errors import InvalidId
 
 import beer_garden.config as config
 import beer_garden.db.api as db
@@ -136,8 +136,8 @@ def check_file(file_id: str, upsert: bool = False) -> File:
         ModelValidationError: Incorrectly formatted ID is given
     """
     try:
-        ObjectIdField().to_mongo(file_id)
-    except (ValidationError, TypeError):
+        ObjectId(file_id)
+    except (InvalidId, TypeError):
         raise ModelValidationError(
             f"Cannot create a file id with the string {file_id}. "
             "Requires 24-character hex string."
@@ -171,8 +171,8 @@ def check_chunk(chunk_id: str):
         ModelValidationError: Incorrectly formatted ID is given
     """
     try:
-        ObjectIdField().to_mongo(chunk_id)
-    except (ValidationError, TypeError):
+        ObjectId(chunk_id)
+    except (InvalidId, TypeError):
         raise ModelValidationError(
             f"Cannot create a chunk id with the string {chunk_id}. "
             "Requires 24-character hex string."
@@ -395,8 +395,8 @@ def create_file(
     # Override the file id if passed in
     if file_id is not None:
         try:
-            file.id = ObjectIdField().to_mongo(file_id)
-        except (ValidationError, TypeError):
+            file.id = ObjectId(file_id)
+        except (InvalidId, TypeError):
             raise ModelValidationError(
                 f"Cannot create a file id with the string {file_id}. "
                 "Requires 24-character hex string."

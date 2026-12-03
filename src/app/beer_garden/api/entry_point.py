@@ -220,7 +220,7 @@ class EntryPoint:
             lpm.lpm_proxy = lpm_proxy
 
             # Set up a database connection
-            db.create_connection(db_config=beer_garden.config.get("db"))
+            # db.create_connection(db_config=beer_garden.config.get("db"))
 
             # Set up message queue connections
             queue.create_clients(beer_garden.config.get("mq"))

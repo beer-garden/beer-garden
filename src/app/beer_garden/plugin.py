@@ -33,8 +33,8 @@ from brewtils.models import (
 )
 from brewtils.schema_parser import SchemaParser
 from brewtils.stoppable_thread import StoppableThread
-from mongoengine import DoesNotExist
-from mongoengine.fields import ObjectIdField
+from beer_garden.errors import NotFoundException
+from bson import ObjectId
 
 import beer_garden.config as config
 import beer_garden.db.api as db
@@ -454,7 +454,7 @@ async def update_async(
         The updated Instance
     """
 
-    query = {"instances._id": ObjectIdField().to_mongo(instance_id)}
+    query = {"instances._id": ObjectId(instance_id)}
     projection = {"instances.$": 1, "_id": 0}
     update = {}
     push = {}
@@ -482,7 +482,7 @@ async def update_async(
         system = await db.async_query_unique(
             System,
             raw_query={
-                "instances._id": ObjectIdField().to_mongo(instance.id),
+                "instances._id": ObjectId(instance.id),
                 "local": True,
             },
         )
@@ -495,7 +495,7 @@ async def update_async(
 async def heartbeat_async(
     instance_id: str = None, instance: Instance = None, system: System = None, **_
 ) -> dict:
-    query = {"instances._id": ObjectIdField().to_mongo(instance_id)}
+    query = {"instances._id": ObjectId(instance_id)}
     projection = {"instances.$": 1, "_id": 0}
 
     system = await db.async_query_unique(System, raw_query=query, projection=projection)
@@ -647,7 +647,7 @@ def handle_event(event: Event) -> None:
                     new_status=event.payload.status,
                     metadata=event.payload.metadata,
                 )
-            except DoesNotExist:
+            except NotFoundException:
                 logger.error(
                     (
                         "Unable to find system matching instance "

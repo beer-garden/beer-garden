@@ -2,12 +2,13 @@
 import logging
 from datetime import datetime, timedelta, timezone
 
-from mongoengine import Q
-from mongoengine.connection import get_db
-from mongoengine.errors import DoesNotExist
+# from mongoengine import Q
+# from mongoengine.connection import get_db
+from beer_garden.errors import NotFoundException
 
 import beer_garden.config as config
-from beer_garden.db.mongo.models import File, Job, Request
+from beer_garden.db.mongo.schema import File, Job, Request
+import beer_garden.db.api as db
 
 logger = logging.getLogger(__name__)
 
@@ -44,18 +45,18 @@ def prune_requests(ttl_name):
     else:
         ttl_length = config.get(f"db.prune.ttl.{ttl_name}")
 
-    query = Q(updated_at__lt=current_time - timedelta(minutes=ttl_length)) & (
-        Q(status="SUCCESS") | Q(status="CANCELED") | Q(status="ERROR")
-    )
+    raw_query = {"$and":[
+        {"updated_at":{"$lt":current_time - timedelta(minutes=ttl_length)}},
+        {"status":{"$in":["SUCCESS", "CANCELED", "ERROR"]}}
+    ]}
 
     if ttl_name == "admin":
-        query = (
-            query
-            & (Q(has_parent=False) | Q(has_parent=None) | Q(parent_id=None))
-            & Q(command_type="ADMIN")
-        )
+
+        raw_query = db.combine_raw_query(raw_query, {"$or":[{"has_parent": False},{"has_parent":None},{"parent_id":None}]})
+        raw_query = db.combine_raw_query(raw_query, {"command_type":"ADMIN"})
+
     elif ttl_name == "temp":
-        query = query & Q(command_type="TEMP")
+        raw_query = db.combine_raw_query(raw_query, {"command_type":"TEMP"})
     elif ttl_name == "action":
         query = (
             query
@@ -114,9 +115,9 @@ def prune_request_cursor(
                 )
                 prune_request_cursor(child_cursor, batch_size, label, request_ids)
 
-        except DoesNotExist:
+        except NotFoundException:
             logger.error(
-                f"DoesNotExist: Attempted to delete request {request.id} "
+                f"NotFoundException: Attempted to delete request {request.id} "
                 "but does not exist in database"
             )
 
@@ -234,7 +235,7 @@ def prune_orphan_file_records(orphaned_files):
                     Job.objects.get(id=file.owner_id)
                 elif file.owner_type == "REQUEST":
                     Request.objects.get(id=file.owner_id)
-            except DoesNotExist:
+            except NotFoundException:
                 file.delete()
                 counter = counter + 1
     finally:
@@ -292,7 +293,7 @@ def prune_missed_temp_requests(temp_requests):
                         "IN_PROGRESS",
                     ],
                 )
-            except DoesNotExist:
+            except NotFoundException:
                 request.delete()
                 counter = counter + 1
     finally:
@@ -428,7 +429,7 @@ def prune_orphan_requests(orphaned_requests, command_type, batch_size=None):
         for request in orphaned_requests:
             try:
                 Request.objects.get(id=request.parent_id)
-            except DoesNotExist:
+            except NotFoundException:
                 request.delete()
                 counter = counter + 1
 

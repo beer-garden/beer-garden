@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from brewtils.models import User
-from mongoengine import DoesNotExist
+from beer_garden.errors import NotFoundException
 from tornado.httputil import HTTPServerRequest
 
 from beer_garden.api.http.authentication.login_handlers.base import BaseLoginHandler
@@ -44,7 +44,7 @@ class BasicLoginHandler(BaseLoginHandler):
                         )
                         authenticated_user = update_user(user=authenticated_user)
 
-                except DoesNotExist:
+                except NotFoundException:
                     pass
 
         return authenticated_user

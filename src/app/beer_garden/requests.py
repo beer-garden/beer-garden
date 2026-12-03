@@ -38,7 +38,7 @@ from brewtils.models import (
     System,
 )
 from brewtils.pika import PERSISTENT_DELIVERY_MODE
-from mongoengine.errors import DoesNotExist, OperationError
+from beer_garden.errors import NotFoundException
 from pymongo.errors import BulkWriteError, DocumentTooLarge
 from requests import Session
 
@@ -1150,7 +1150,7 @@ def save_request(
                     include_fields=["root_command_type"],
                 )
                 request.root_command_type = parent_request.root_command_type
-            except DoesNotExist:
+            except NotFoundException:
                 # Parent request was deleted, so we need to set the root_command_type
                 # to the same as this request
                 request.root_command_type = request.command_type
@@ -1173,7 +1173,7 @@ def save_request(
 
         try:
             request = db.create(request)
-        except (DocumentTooLarge, OperationError):
+        except (DocumentTooLarge):
             large_parameters = deepcopy(request.parameters)
             request.parameters = None
             request = db.create(request)
@@ -1545,7 +1545,7 @@ def rebroadcast(request_id: str):
     Returns:
         None
     Raises:
-        RequestDoesNotExist: If a request with the given request_id does not exist.
+        NotFoundException: If a request with the given request_id does not exist.
     """
 
     request = get_request(request_id=request_id)
@@ -1832,7 +1832,7 @@ def clean_command_type_temp(request: Request, is_remote: bool):
 
         return False
 
-    except DoesNotExist:
+    except NotFoundException:
         logger.warning(
             (
                 f"Failed to clean temp commands for {request.id}. "

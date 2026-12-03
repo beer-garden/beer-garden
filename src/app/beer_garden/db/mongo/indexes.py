@@ -2,7 +2,7 @@
 import logging
 
 from brewtils.models import Request
-from pymongo import ASCENDING, IndexModel, UpdateMany
+from pymongo import ASCENDING, DESCENDING, IndexModel, UpdateMany
 from pymongo.errors import OperationFailure
 
 import beer_garden.config as config
@@ -209,9 +209,14 @@ def ensure_indexes(schema: MongoSchema, db_conn):
                 else:
                     new_index[key] = value
 
-            schema_indexes.append(
-                IndexModel([(field, ASCENDING) for field in fields], **new_index)
-            )
+            ordered_fields = []
+            for field in fields:
+                if field.startswith("-"):
+                    ordered_fields.append((field[1:], DESCENDING))
+                else:
+                    ordered_fields.append((field, ASCENDING))
+
+            schema_indexes.append(IndexModel(ordered_fields, **new_index))
 
     if len(schema_indexes) > 0:
         db_conn[schema.collection].create_indexes(schema_indexes)
@@ -297,7 +302,7 @@ def check_indexes(schema: MongoSchema, db_conn):
             )
 
             # bg-utils 2.3.3 -> 2.3.4 create the `has_parent` field
-            _update_request_has_parent_model()
+            _update_request_has_parent_model(db_conn)
 
             logger.warning("Request definition check/update complete.")
 

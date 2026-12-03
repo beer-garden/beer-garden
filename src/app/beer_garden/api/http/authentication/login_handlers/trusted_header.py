@@ -8,7 +8,7 @@ from box import Box
 from brewtils.models import User
 from brewtils.schema_parser import SchemaParser
 from marshmallow import ValidationError
-from mongoengine import DoesNotExist
+from beer_garden.errors import NotFoundException
 from tornado.httputil import HTTPHeaders, HTTPServerRequest
 
 from beer_garden import config
@@ -56,7 +56,7 @@ class TrustedHeaderLoginHandler(BaseLoginHandler):
             if username:
                 try:
                     authenticated_user = get_user(username)
-                except DoesNotExist:
+                except NotFoundException:
                     if self.create_users:
                         authenticated_user = User(username=username, is_remote=True)
 
@@ -183,7 +183,7 @@ class TrustedHeaderLoginHandler(BaseLoginHandler):
                 try:
                     get_role(role_name=role_name)
                     local_roles.append(role_name)
-                except DoesNotExist:
+                except NotFoundException:
                     pass
         except Exception:
             raise ValidationError(
@@ -209,7 +209,7 @@ class TrustedHeaderLoginHandler(BaseLoginHandler):
                 try:
                     get_garden(user_alias_mapping.target_garden)
                     user_alias_mappings.append(user_alias_mapping)
-                except DoesNotExist:
+                except NotFoundException:
                     pass
         except Exception:
             raise ValidationError(

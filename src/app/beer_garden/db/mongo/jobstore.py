@@ -9,11 +9,22 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger as APInterval
 from brewtils.models import Job
+from bson import ObjectId
 
-from beer_garden.db.mongo.api import delete, query, query_unique, update
-from beer_garden.db.mongo.models import Job as MongoJob
+from beer_garden.db.mongo.api import (
+    delete,
+    delete_many,
+    modify,
+    query,
+    query_unique,
+)
 
 logger = logging.getLogger(__name__)
+
+
+def get_job_store():
+
+    return MongoJobStore()
 
 
 class IntervalTrigger(APInterval):
@@ -134,23 +145,24 @@ class MongoJobStore(BaseJobStore):
         Args:
             job: The job from the scheduler
         """
-        db_job = query_unique(Job, id=job.kwargs["job_id"])
-        db_job.next_run_time = job.next_run_time
-        update(db_job)
+        modify(
+            Job,
+            query={"_id": ObjectId(job.kwargs["job_id"])},
+            next_run_time=job.next_run_time,
+        )
 
     def update_job(self, job: APJob) -> None:
         """Update the next_run_time for the job."""
-        db_job = query_unique(Job, id=job.id)
-        db_job.next_run_time = job.next_run_time
-        update(db_job)
+
+        modify(Job, query={"_id": ObjectId(job.id)}, next_run_time=job.next_run_time)
 
     def remove_job(self, job_id):
         """Remove job with the given ID."""
-        delete(query_unique(Job, id=job_id))
+        delete(Job, id=job_id)
 
     def remove_all_jobs(self):
         """Remove all jobs."""
-        MongoJob.objects.delete()
+        delete_many(Job)
 
     def _get_jobs(self, conditions=None):
         jobs = []

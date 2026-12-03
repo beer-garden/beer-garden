@@ -5,7 +5,9 @@ import brewtils.schemas
 from brewtils.models import BaseModel
 from brewtils.schema_parser import SchemaParser
 from bson import ObjectId
+import logging
 
+logger = logging.getLogger(__name__)
 ModelType = Union[
     Type[brewtils.models.Command],
     Type[brewtils.models.Instance],
@@ -133,13 +135,21 @@ class Request(MongoSchema):
         {
             "name": "text_index",
             "fields": [
-                "$system",
-                "$command_display_name",
-                "$command_type",
-                "$comment",
-                "$status",
-                "$instance_name",
+                "system",
+                "command_display_name",
+                "command_type",
+                "comment",
+                "status",
+                "instance_name",
             ],
+            "partialFilterExpression": {
+                "system": {"$type": "string"},
+                "command_display_name": {"$type": "string"},
+                "command_type": {"$type": "string"},
+                "comment": {"$type": "string"},
+                "status": {"$type": "string"},
+                "instance_name": {"$type": "string"},
+            },
         },
     ]
 
@@ -260,7 +270,7 @@ class Configuration(MongoSchema):
     collection = "configuration"
 
 
-def get_collection_schema(model: BaseModel) -> MongoSchema:
+def get_collection_schema(model: BaseModel| str) -> MongoSchema:
 
     for schema in [
         Request,
@@ -277,33 +287,48 @@ def get_collection_schema(model: BaseModel) -> MongoSchema:
         UserToken,
         Configuration,
     ]:
-        if schema.brewtils_model and model.__name__ == schema.brewtils_model.__name__:
-            return schema
+        # Fix compare class vs initialized class
+        try:
+            if isinstance(model, str):
+                if model == schema.collection:
+                    return schema
+            elif schema.brewtils_model:
+                if hasattr(model, "__class__") and model.__class__.__name__ == schema.brewtils_model.__name__:
+                    return schema
+                if hasattr(model, "__name__") and model.__name__ == schema.brewtils_model.__name__:
+                    return schema
+        except Exception as ex:
+            raise ex
 
     return None
 
 
 def clean_id(doc, to_mongo=False):
 
-    if doc is None:
-        return None
+    try:
+        if doc is None:
+            return None
+        
+        if isinstance(doc, dict):
+            if to_mongo:
+                if "id" in doc:
+                    doc["_id"] = ObjectId(doc["id"])
+                    del doc["id"]
+            else:                
+                if "_id" in doc and isinstance(doc["_id"], ObjectId):
+                    doc["id"] = str(doc["_id"])
+                    del doc["_id"]
 
-    if to_mongo:
-        if "id" in doc:
-            doc["_id"] = ObjectId(doc["id"])
-            del doc["id"]
-    else:
-        if "_id" in doc and isinstance(doc["_id"], ObjectId):
-            doc["id"] = str(doc["_id"])
-            del doc["_id"]
+            for key, value in doc.items():
+                if isinstance(value, dict):
+                    doc[key] = clean_id(value, to_mongo=to_mongo)
+                elif isinstance(value, list):
+                    doc[key] = [clean_id(item, to_mongo=to_mongo) for item in value]
 
-    for key, value in doc.items():
-        if isinstance(value, dict):
-            doc[key] = clean_id(value, to_mongo=to_mongo)
-        elif isinstance(value, list):
-            doc[key] = [clean_id(item, to_mongo=to_mongo) for item in value]
-
-    return doc
+        return doc
+    except Exception as ex:
+        logger.error(ex)
+        raise ex
 
 
 def to_brewtils(doc: dict | list, mongoSchema: MongoSchema):
@@ -314,14 +339,21 @@ def to_brewtils(doc: dict | list, mongoSchema: MongoSchema):
     if isinstance(doc, list):
         return [to_brewtils(value, mongoSchema) for value in doc]
 
+    if not isinstance(doc, dict):
+        return doc
+    
     if mongoSchema.brewtils_model:
 
         clean_model = clean_id(doc)
 
-        model = SchemaParser().parse(
-            clean_model, mongoSchema.brewtils_model, from_string=False
-        )
-        return model
+        try:
+            model = SchemaParser().parse(
+                clean_model, mongoSchema.brewtils_model, from_string=False
+            )
+            return model
+        except Exception as ex:
+            logger.error(ex)
+            raise ex
 
     return doc
 
@@ -338,8 +370,13 @@ def from_brewtils(model: ModelItem | list, mongoSchema: MongoSchema = None):
         return [from_brewtils(value, mongoSchema) for value in model]
 
     if mongoSchema and mongoSchema.mongo_schema:
-        raw_dict = mongoSchema.mongo_schema().dump(model)
+        raw_dict = mongoSchema.mongo_schema.dump(model)
         return clean_id(raw_dict, to_mongo=True)
 
-    else:
+    try:
+        raw_dict = SchemaParser.serialize(model, to_string=False)
         return clean_id(raw_dict, to_mongo=True)
+    except:
+        pass
+
+    return clean_id(model, to_mongo=True)
