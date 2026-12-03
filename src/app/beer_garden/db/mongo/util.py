@@ -98,7 +98,8 @@ def ensure_local_garden(db_conn):
 
     if existing:
         db_conn[Garden.collection].update_one(
-            filter={"connection_type": "local"}, update={"$set":from_brewtils(garden, Garden)}
+            filter={"connection_type": "local"},
+            update={"$set": from_brewtils(garden, Garden)},
         )
     else:
         db_conn[Garden.collection].insert_one(from_brewtils(garden, Garden))

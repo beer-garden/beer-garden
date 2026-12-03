@@ -1,3 +1,4 @@
+import logging
 from typing import Type, Union
 
 import brewtils.models
@@ -5,7 +6,6 @@ import brewtils.schemas
 from brewtils.models import BaseModel
 from brewtils.schema_parser import SchemaParser
 from bson import ObjectId
-import logging
 
 logger = logging.getLogger(__name__)
 ModelType = Union[
@@ -270,7 +270,7 @@ class Configuration(MongoSchema):
     collection = "configuration"
 
 
-def get_collection_schema(model: BaseModel| str) -> MongoSchema:
+def get_collection_schema(model: BaseModel | str) -> MongoSchema:
 
     for schema in [
         Request,
@@ -293,9 +293,15 @@ def get_collection_schema(model: BaseModel| str) -> MongoSchema:
                 if model == schema.collection:
                     return schema
             elif schema.brewtils_model:
-                if hasattr(model, "__class__") and model.__class__.__name__ == schema.brewtils_model.__name__:
+                if (
+                    hasattr(model, "__class__")
+                    and model.__class__.__name__ == schema.brewtils_model.__name__
+                ):
                     return schema
-                if hasattr(model, "__name__") and model.__name__ == schema.brewtils_model.__name__:
+                if (
+                    hasattr(model, "__name__")
+                    and model.__name__ == schema.brewtils_model.__name__
+                ):
                     return schema
         except Exception as ex:
             raise ex
@@ -308,13 +314,13 @@ def clean_id(doc, to_mongo=False):
     try:
         if doc is None:
             return None
-        
+
         if isinstance(doc, dict):
             if to_mongo:
                 if "id" in doc:
                     doc["_id"] = ObjectId(doc["id"])
                     del doc["id"]
-            else:                
+            else:
                 if "_id" in doc and isinstance(doc["_id"], ObjectId):
                     doc["id"] = str(doc["_id"])
                     del doc["_id"]
@@ -341,7 +347,7 @@ def to_brewtils(doc: dict | list, mongoSchema: MongoSchema):
 
     if not isinstance(doc, dict):
         return doc
-    
+
     if mongoSchema.brewtils_model:
 
         clean_model = clean_id(doc)
@@ -376,7 +382,7 @@ def from_brewtils(model: ModelItem | list, mongoSchema: MongoSchema = None):
     try:
         raw_dict = SchemaParser.serialize(model, to_string=False)
         return clean_id(raw_dict, to_mongo=True)
-    except:
+    except Exception:
         pass
 
     return clean_id(model, to_mongo=True)

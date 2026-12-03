@@ -28,7 +28,6 @@ from brewtils.models import (
     StatusInfo,
     System,
 )
-from beer_garden.errors import NotFoundException
 from packaging.version import InvalidVersion, parse
 from yapconf.exceptions import (
     YapconfItemNotFound,

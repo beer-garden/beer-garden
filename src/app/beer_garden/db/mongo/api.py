@@ -1,7 +1,7 @@
 import json
 import logging
 from typing import List, Optional
-import inspect
+
 import pymongo
 from box import Box
 from brewtils.models import BaseModel
@@ -12,7 +12,7 @@ from gridfs.asynchronous import AsyncGridFSBucket
 from gridfs.synchronous import GridFSBucket
 from pymongo import AsyncMongoClient, InsertOne, MongoClient, UpdateOne
 from pymongo.errors import ConnectionFailure, DuplicateKeyError
-import wrapt
+
 import beer_garden
 import beer_garden.config as config
 from beer_garden.db.mongo.indexes import check_indexes, update_ttl_indexes
@@ -146,7 +146,6 @@ def check_connection(db_config):
     except ConnectionFailure as ex:
         logger.debug(ex)
         return False
-
 
 
 def initial_setup():
@@ -507,7 +506,10 @@ def count(
 
 
 async def async_update_one(
-    collection: str | ModelType = None, raw_query: dict = None, update: dict = None, reload_model = True
+    collection: str | ModelType = None,
+    raw_query: dict = None,
+    update: dict = None,
+    reload_model=True,
 ) -> None | ModelType:
     """Update a single document
 
@@ -531,7 +533,10 @@ async def async_update_one(
 
 
 def update_one(
-    collection: str | ModelType = None, raw_query: dict = None, update: dict = None, reload_model = True
+    collection: str | ModelType = None,
+    raw_query: dict = None,
+    update: dict = None,
+    reload_model=True,
 ) -> None | ModelType:
     """Update a single document
 
@@ -570,7 +575,7 @@ async def async_update(update: ModelType) -> Optional[ModelItem]:
         collection=schema.collection,
         raw_query={"_id": update_dict["_id"]},
         update={"$set": update_dict},
-        reload_model=False
+        reload_model=False,
     )
 
     return update
@@ -588,11 +593,11 @@ def update(update: ModelType) -> Optional[ModelItem]:
 
     update_dict = from_brewtils(update, schema)
 
-    updated_model = update_one(
+    update_one(
         collection=schema.collection,
         raw_query={"_id": update_dict["_id"]},
         update={"$set": update_dict},
-        reload_model=False
+        reload_model=False,
     )
 
     return update
@@ -712,7 +717,7 @@ async def async_create(obj: ModelItem) -> ModelItem:
         )
 
         obj.id = str(result.inserted_id)
-        
+
         return obj
     except DuplicateKeyError as ex:
         raise NotUniqueException from ex
@@ -971,7 +976,9 @@ async def async_bulk_update(objs: List[ModelItem]) -> None:
 
     if bulk_operations:
         for bulk_op in bulk_operations:
-            await async_get_db()[bulk_op].bulk_write(bulk_operations[bulk_op], ordered=False)
+            await async_get_db()[bulk_op].bulk_write(
+                bulk_operations[bulk_op], ordered=False
+            )
 
 
 def bulk_update(objs: List[ModelItem]) -> None:

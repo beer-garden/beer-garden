@@ -162,7 +162,9 @@ class AuthorizationHandler(BaseHandler):
             self.current_user, self.minimum_permission, model
         )
 
-    def permitted_objects_raw_query(self, model: Type[BrewtilsModel]) -> dict:  # Updated
+    def permitted_objects_raw_query(
+        self, model: Type[BrewtilsModel]
+    ) -> dict:  # Updated
         """Returns a dict that can be used to filter a Raw Query down to the
         objects for which the requesting user has the given permission.
 

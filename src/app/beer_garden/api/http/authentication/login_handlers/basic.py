@@ -2,11 +2,11 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from brewtils.models import User
-from beer_garden.errors import NotFoundException
 from tornado.httputil import HTTPServerRequest
 
 from beer_garden.api.http.authentication.login_handlers.base import BaseLoginHandler
 from beer_garden.api.http.schemas.v1.token import TokenInputSchema
+from beer_garden.errors import NotFoundException
 from beer_garden.user import get_user, update_user, verify_password
 
 

@@ -5,12 +5,12 @@ from typing import Optional
 from brewtils.models import User
 from ldap3 import Connection, Server
 from ldap3.core.exceptions import LDAPException
-from beer_garden.errors import NotFoundException
 from tornado.httputil import HTTPServerRequest
 
 from beer_garden import config
 from beer_garden.api.http.authentication.login_handlers.base import BaseLoginHandler
 from beer_garden.api.http.schemas.v1.token import TokenInputSchema
+from beer_garden.errors import NotFoundException
 from beer_garden.role import get_role
 from beer_garden.user import create_user, get_user, update_user
 

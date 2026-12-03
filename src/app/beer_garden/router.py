@@ -26,7 +26,6 @@ import brewtils.models
 from brewtils import EasyClient
 from brewtils.models import Connection as BrewtilsConnection
 from brewtils.models import Events, Garden, Operation, System
-from beer_garden.errors import NotFoundException
 from packaging.version import InvalidVersion, parse
 
 # from packaging.version import parse
@@ -52,6 +51,7 @@ import beer_garden.user
 from beer_garden.api.stomp.transport import Connection, consolidate_headers, process
 from beer_garden.errors import (
     ForwardException,
+    NotFoundException,
     RoutingRequestException,
     UnknownGardenException,
 )

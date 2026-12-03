@@ -33,7 +33,6 @@ from brewtils.models import (
 )
 from brewtils.schema_parser import SchemaParser
 from brewtils.stoppable_thread import StoppableThread
-from beer_garden.errors import NotFoundException
 from bson import ObjectId
 
 import beer_garden.config as config

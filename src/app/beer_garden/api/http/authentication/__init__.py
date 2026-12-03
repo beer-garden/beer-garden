@@ -5,12 +5,15 @@ from uuid import UUID, uuid4
 import jwt
 from brewtils.models import Permissions, User, UserToken
 from brewtils.schema_parser import SchemaParser
-from beer_garden.errors import NotFoundException
 from tornado.httputil import HTTPServerRequest
 
 from beer_garden import config
 from beer_garden.api.http.authentication.login_handlers import enabled_login_handlers
-from beer_garden.errors import ExpiredTokenException, InvalidTokenException
+from beer_garden.errors import (
+    ExpiredTokenException,
+    InvalidTokenException,
+    NotFoundException,
+)
 from beer_garden.user import (
     create_token,
     delete_token,

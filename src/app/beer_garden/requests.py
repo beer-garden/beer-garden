@@ -38,14 +38,13 @@ from brewtils.models import (
     System,
 )
 from brewtils.pika import PERSISTENT_DELIVERY_MODE
-from beer_garden.errors import NotFoundException
 from pymongo.errors import BulkWriteError, DocumentTooLarge
 from requests import Session
 
 import beer_garden.config as config
 import beer_garden.db.api as db
 import beer_garden.queue.api as queue
-from beer_garden.errors import NotUniqueException, ShutdownError
+from beer_garden.errors import NotFoundException, NotUniqueException, ShutdownError
 from beer_garden.events import publish, publish_event
 from beer_garden.gridfs import (
     create_gridfs,
@@ -1173,7 +1172,7 @@ def save_request(
 
         try:
             request = db.create(request)
-        except (DocumentTooLarge):
+        except DocumentTooLarge:
             large_parameters = deepcopy(request.parameters)
             request.parameters = None
             request = db.create(request)

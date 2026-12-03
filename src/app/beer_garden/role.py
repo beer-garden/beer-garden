@@ -2,12 +2,12 @@ import logging
 import os
 
 from brewtils.errors import ModelValidationError
-from beer_garden.errors import NotFoundException
 from brewtils.models import Event, Events, Permissions, Role
 from ruamel.yaml import YAML
 
 import beer_garden.db.api as db
 from beer_garden import config
+from beer_garden.errors import NotFoundException
 from beer_garden.events import publish_event
 
 logger = logging.getLogger(__name__)

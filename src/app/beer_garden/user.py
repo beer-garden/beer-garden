@@ -15,7 +15,6 @@ from brewtils.models import (
     UserToken,
 )
 from brewtils.schema_parser import SchemaParser
-from beer_garden.errors import NotFoundException
 from passlib.apps import custom_app_context
 from ruamel.yaml import YAML
 
@@ -25,6 +24,7 @@ from beer_garden.errors import (
     ConfigurationError,
     ForwardException,
     InvalidPasswordException,
+    NotFoundException,
     RoutingRequestException,
 )
 from beer_garden.garden import get_garden, get_gardens
@@ -833,7 +833,7 @@ def upstream_users_sync(upstream_users=None):
 
 def ensure_users():
     """Create user accounts if necessary"""
-    
+
     _create_admin()
     _create_plugin_user()
     rescan()

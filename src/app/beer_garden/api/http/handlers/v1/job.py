@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-from brewtils.errors import ModelValidationError, NotFoundError
+from brewtils.errors import ModelValidationError
 from brewtils.models import Job, Operation, Permissions
 from brewtils.schema_parser import SchemaParser
 from brewtils.schemas import JobExportInputSchema, JobSchema
