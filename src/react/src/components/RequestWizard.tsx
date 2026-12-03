@@ -370,27 +370,6 @@ function RequestWizard({
   }, [selectedInstance, setSelectedInstance]);
 
   useEffect(() => {
-    if (requestItem) {
-      setSearchParams((params) => {
-        if (requestItem.requestCommandInput?.namespace) {
-          params.set("namespace", requestItem.requestCommandInput.namespace);
-        }
-        if (requestItem.requestCommandInput?.systemName) {
-          params.set("system", requestItem.requestCommandInput.systemName);
-        }
-        if (requestItem.requestCommandInput?.version) {
-          params.set("version", requestItem.requestCommandInput.version);
-        }
-        if (requestItem.requestCommandInput?.instance) {
-          params.set("instance", requestItem.requestCommandInput.instance);
-        }
-        if (requestItem.requestCommandInput?.command) {
-          params.set("command", requestItem.requestCommandInput.command);
-        }
-        return params;
-      });
-    }
-
     if (
       requestItem?.requestId !== null &&
       requestItem?.requestId !== undefined &&
@@ -551,6 +530,39 @@ function RequestWizard({
     }
   }, []);
 
+  useEffect(() => {
+    if (requestItem) {
+      setSearchParams((params) => {
+        if (requestItem.requestCommandInput?.namespace) {
+          params.set("namespace", requestItem.requestCommandInput.namespace);
+        } else if (requestItem.request?.namespace) {
+          params.set("namespace", requestItem.request.namespace);
+        }
+        if (requestItem.requestCommandInput?.systemName) {
+          params.set("system", requestItem.requestCommandInput.systemName);
+        } else if (requestItem.request?.system) {
+          params.set("system", requestItem.request.system);
+        }
+        if (requestItem.requestCommandInput?.version) {
+          params.set("version", requestItem.requestCommandInput.version);
+        } else if (requestItem.request?.system_version) {
+          params.set("version", requestItem.request.system_version);
+        }
+        if (requestItem.requestCommandInput?.instance) {
+          params.set("instance", requestItem.requestCommandInput.instance);
+        } else if (requestItem.request?.instance_name) {
+          params.set("instance", requestItem.request.instance_name);
+        }
+        if (requestItem.requestCommandInput?.command) {
+          params.set("command", requestItem.requestCommandInput.command);
+        } else if (requestItem.request?.command) {
+          params.set("command", requestItem.request.command);
+        }
+        return params;
+      });
+    }
+  }, [requestItem.requestCommandInput, requestItem.request]);
+
   const steps = ["Pick System", "Pick command", "Form"];
 
   const handleStep = (step: number) => () => {
@@ -588,6 +600,7 @@ function RequestWizard({
       command: command?.name,
     });
     setActiveIndex((index) => index + 1);
+    setShowCreateRequest(true);
   };
 
   const cleanForm = () => {
