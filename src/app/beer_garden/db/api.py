@@ -17,12 +17,12 @@ async_check_connection = beer_garden.db.mongo.api.async_check_connection
 create_connection = beer_garden.db.mongo.api.create_connection
 async_create_connection = beer_garden.db.mongo.api.async_create_connection
 
-initial_setup = beer_garden.db.mongo.api.initial_setup
+initial_setup = beer_garden.db.mongo.util.initial_setup
 
 get_job_store = beer_garden.db.mongo.jobstore.get_job_store
 
 count = beer_garden.db.mongo.api.count
-count = beer_garden.db.mongo.api.async_count
+async_count = beer_garden.db.mongo.api.async_count
 
 query_unique = beer_garden.db.mongo.api.query_unique
 async_query_unique = beer_garden.db.mongo.api.async_query_unique

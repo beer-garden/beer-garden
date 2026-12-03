@@ -22,8 +22,6 @@ from beer_garden.authorization import (
     RawFilterBuilder,
     check_global_roles,
 )
-
-# from beer_garden.db.mongo.models import User
 from beer_garden.errors import (
     ExpiredTokenException,
     InvalidAuthorizationException,

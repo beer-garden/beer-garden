@@ -10,6 +10,9 @@ from pymongo import MongoClient
 
 import beer_garden
 import beer_garden.config as config
+from beer_garden.db.mongo.api import get_db
+from beer_garden.db.mongo.indexes import check_indexes, update_ttl_indexes
+from beer_garden.db.mongo.migration import ensure_model_migration
 from beer_garden.db.mongo.schema import (
     Configuration,
     File,
@@ -25,7 +28,34 @@ from beer_garden.db.mongo.schema import (
 logger = logging.getLogger(__name__)
 
 
-def ensure_local_garden(db_conn):
+def initial_setup():
+    """Do everything necessary to ensure the database is in a 'good' state"""
+
+    ensure_model_migration()
+
+    for doc in (
+        beer_garden.db.mongo.schema.Garden,
+        beer_garden.db.mongo.schema.Job,
+        beer_garden.db.mongo.schema.Request,
+        beer_garden.db.mongo.schema.System,
+        beer_garden.db.mongo.schema.UserToken,
+        beer_garden.db.mongo.schema.User,
+        beer_garden.db.mongo.schema.Role,
+        beer_garden.db.mongo.schema.Replication,
+        beer_garden.db.mongo.schema.Topic,
+    ):
+        check_indexes(doc)
+
+    if not is_legacy_mongodb():
+        update_ttl_indexes()
+
+    # This sets the last configuration for future migrations to reference
+    reset_last_configuration()
+
+    ensure_local_garden()
+
+
+def ensure_local_garden():
     """Creates an entry in the database for the local garden
 
     The local garden info is configured via the configuration file. Internally
@@ -34,7 +64,7 @@ def ensure_local_garden(db_conn):
     and create or update the Garden database entry for it.
     """
 
-    doc = db_conn[Garden.collection].find_one({"connection_type": "LOCAL"})
+    doc = get_db()[Garden.collection].find_one({"connection_type": "LOCAL"})
     existing = doc is not None
     if not existing:
         doc = {"connection_type": "LOCAL"}
@@ -97,12 +127,12 @@ def ensure_local_garden(db_conn):
     garden.version = beer_garden.__version__
 
     if existing:
-        db_conn[Garden.collection].update_one(
+        get_db()[Garden.collection].update_one(
             filter={"connection_type": "local"},
             update={"$set": from_brewtils(garden, Garden)},
         )
     else:
-        db_conn[Garden.collection].insert_one(from_brewtils(garden, Garden))
+        get_db()[Garden.collection].insert_one(from_brewtils(garden, Garden))
 
 
 def is_legacy_mongodb():
@@ -123,9 +153,9 @@ def is_legacy_mongodb():
     return Version(mongo_version) < Version("7.0.0")
 
 
-def reset_last_configuration(db_conn):
+def reset_last_configuration():
 
-    db_conn[Configuration.collection].delete_many({})
+    get_db()[Configuration.collection].delete_many({})
 
     # We only want to save certain fields from the config
 
@@ -135,10 +165,10 @@ def reset_last_configuration(db_conn):
         "file_ttl": config.get("db.prune.ttl.file", default=15),
         "version": str(beer_garden.__version__),
     }
-    db_conn[Configuration.collection].insert_one(configuration)
+    get_db()[Configuration.collection].insert_one(configuration)
 
 
-def prune_topics(db_conn):
+def prune_topics():
     """
     Prune topics by removing invalid subscribers and deleting topics with no valid
     subscribers.
@@ -155,7 +185,7 @@ def prune_topics(db_conn):
 
     command_hash = []
 
-    for doc in db_conn[System.collection].find(
+    for doc in get_db()[System.collection].find(
         {"garden_name": config.get("garden.name")},
         {
             "garden_name": 1,
@@ -179,7 +209,7 @@ def prune_topics(db_conn):
 
     deleted_topic_count = 0
     deleted_subscriber_count = 0
-    for doc in db_conn[Topic.collection].find():
+    for doc in get_db()[Topic.collection].find():
         topic = to_brewtils(doc, Topic)
         valid_subscribers = []
         for subscriber in topic.subscribers:
@@ -194,11 +224,11 @@ def prune_topics(db_conn):
                 valid_subscribers.append(subscriber)
 
         if len(topic.subscribers) > 0 and len(valid_subscribers) == 0:
-            db_conn[Topic.collection].delete_one(filter={"_id": ObjectId(topic.id)})
+            get_db()[Topic.collection].delete_one(filter={"_id": ObjectId(topic.id)})
             deleted_topic_count = deleted_topic_count + 1
         elif len(valid_subscribers) != len(topic.subscribers):
             topic.subscribers = valid_subscribers
-            db_conn[Topic.collection].update_one(
+            get_db()[Topic.collection].update_one(
                 filter={"_id": ObjectId(topic.id)}, update=from_brewtils(topic, Topic)
             )
             deleted_subscriber_count = deleted_subscriber_count + 1
@@ -206,7 +236,7 @@ def prune_topics(db_conn):
     return deleted_topic_count, deleted_subscriber_count
 
 
-def unassign_files(db_conn):
+def unassign_files():
     # Pruning Orphaned Files that think they are associated with a Request or Job
     # but the Request or Job no longer exists in the database
 
@@ -232,7 +262,7 @@ def unassign_files(db_conn):
     file_ids = []
     file_ids_str = []
 
-    for doc in db_conn[File.collection].aggregate(job_pipeline):
+    for doc in get_db()[File.collection].aggregate(job_pipeline):
         file_ids.append(doc["_id"])
         file_ids_str.append(str(doc["_id"]))
 
@@ -241,7 +271,7 @@ def unassign_files(db_conn):
 
         if batch_size > 0:
             for i in range(0, len(file_ids), batch_size):
-                db_conn[File.collection].update_many(
+                get_db()[File.collection].update_many(
                     {"_id": {"$in": file_ids[i : i + batch_size]}},
                     {
                         "$unset": {
@@ -255,12 +285,12 @@ def unassign_files(db_conn):
 
                 # Legacy code needs the owner field set to properly prune
                 if not is_legacy_mongodb():
-                    db_conn[FileChunk.collection].update_many(
+                    get_db()[FileChunk.collection].update_many(
                         {"file_id": {"$in": file_ids_str[i : i + batch_size]}},
                         {"$unset": {"owner": ""}},
                     )
         else:
-            db_conn[File.collection].update_many(
+            get_db()[File.collection].update_many(
                 {"_id": {"$in": file_ids}},
                 {
                     "$unset": {
@@ -274,7 +304,7 @@ def unassign_files(db_conn):
 
             # Legacy code needs the owner field set to properly prune
             if not is_legacy_mongodb():
-                db_conn[FileChunk.collection].update_many(
+                get_db()[FileChunk.collection].update_many(
                     {"file_id": {"$in": file_ids_str}}, {"$unset": {"owner": ""}}
                 )
         logger.error(f"{len(file_ids)} Files unassigned owners")
@@ -282,7 +312,7 @@ def unassign_files(db_conn):
         logger.debug("No missed owners for Files")
 
 
-def cancel_local_outstanding(db_conn):
+def cancel_local_outstanding():
     """
     Helper function for run to mark requests still outstanding after a certain
     amount of time as canceled.
@@ -297,7 +327,7 @@ def cancel_local_outstanding(db_conn):
         timeout = datetime.now(timezone.utc) - timedelta(minutes=cancel_threshold)
 
         outstanding_request_docs = (
-            db_conn[Request.collection]
+            get_db()[Request.collection]
             .find(
                 {
                     "status": {"$in": ["IN_PROGRESS", "CREATED"]},
@@ -308,11 +338,15 @@ def cancel_local_outstanding(db_conn):
             .sort("updated_at", -1)
         )
 
-        cancel_outstanding_requests(outstanding_request_docs, db_conn)
+        cancel_outstanding_requests(
+            outstanding_request_docs,
+        )
 
 
 # Can be used to cancel outstanding requests for any query
-def cancel_outstanding_requests(outstanding_request_docs, db_conn):
+def cancel_outstanding_requests(
+    outstanding_request_docs,
+):
     from beer_garden.events import publish
 
     counter = 0
@@ -323,7 +357,7 @@ def cancel_outstanding_requests(outstanding_request_docs, db_conn):
 
                 request.status = "CANCELED"
                 request.status_updated_at = datetime.now(timezone.utc)
-                db_conn[Request.collection].update_one(
+                get_db()[Request.collection].update_one(
                     filter={"_id": request_doc["_id"]},
                     update=from_brewtils(request, Request),
                 )

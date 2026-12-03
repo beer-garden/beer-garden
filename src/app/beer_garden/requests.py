@@ -809,7 +809,7 @@ def delete_request(
                 child.has_parent = False
                 child.parent_id = None
                 child.parent = None
-                db.update_direct(child)
+                db.update(child)
 
     # Delete all FS Chunks
     delete_gridfs_request(request)
@@ -1179,7 +1179,7 @@ def save_request(
 
         _update_raw_file_references(request)
     else:
-        request = db.update_direct(request)
+        request = db.update(request)
 
     if large_output:
         create_gridfs(large_output, request_id=request.id, output=True)

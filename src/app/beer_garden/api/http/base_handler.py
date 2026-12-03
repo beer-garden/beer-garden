@@ -23,7 +23,6 @@ from tornado.web import HTTPError, RequestHandler
 
 import beer_garden.api.http
 import beer_garden.config as config
-import beer_garden.db.mongo.models
 from beer_garden.api.http.exceptions import BadRequest, BaseHTTPError
 from beer_garden.api.http.metrics import http_api_latency_total
 from beer_garden.errors import (

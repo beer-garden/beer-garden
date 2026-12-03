@@ -28,7 +28,9 @@ def websocket_publish(event):
         return
 
     # Required for UI event triggering to ensure the full object is returned
-    if event.name == Events.GARDEN_UPDATED.name and event.payload.children is None:
+    if event.name == Events.GARDEN_UPDATED.name and (
+        not hasattr(event.payload, "children") or event.payload.children is None
+    ):
         beer_garden.garden.get_children_garden(event.payload)
 
     try:

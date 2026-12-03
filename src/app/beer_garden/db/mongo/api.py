@@ -13,21 +13,13 @@ from gridfs.synchronous import GridFSBucket
 from pymongo import AsyncMongoClient, InsertOne, MongoClient, UpdateOne
 from pymongo.errors import ConnectionFailure, DuplicateKeyError
 
-import beer_garden
 import beer_garden.config as config
-from beer_garden.db.mongo.indexes import check_indexes, update_ttl_indexes
-from beer_garden.db.mongo.migration import ensure_model_migration
 from beer_garden.db.mongo.schema import (
     ModelItem,
     ModelType,
     from_brewtils,
     get_collection_schema,
     to_brewtils,
-)
-from beer_garden.db.mongo.util import (
-    ensure_local_garden,
-    is_legacy_mongodb,
-    reset_last_configuration,
 )
 from beer_garden.errors import NotFoundException, NotUniqueException
 
@@ -146,33 +138,6 @@ def check_connection(db_config):
     except ConnectionFailure as ex:
         logger.debug(ex)
         return False
-
-
-def initial_setup():
-    """Do everything necessary to ensure the database is in a 'good' state"""
-
-    ensure_model_migration(get_db())
-
-    for doc in (
-        beer_garden.db.mongo.schema.Garden,
-        beer_garden.db.mongo.schema.Job,
-        beer_garden.db.mongo.schema.Request,
-        beer_garden.db.mongo.schema.System,
-        beer_garden.db.mongo.schema.UserToken,
-        beer_garden.db.mongo.schema.User,
-        beer_garden.db.mongo.schema.Role,
-        beer_garden.db.mongo.schema.Replication,
-        beer_garden.db.mongo.schema.Topic,
-    ):
-        check_indexes(doc, get_db())
-
-    if not is_legacy_mongodb():
-        update_ttl_indexes(get_db())
-
-    # This sets the last configuration for future migrations to reference
-    reset_last_configuration(get_db())
-
-    ensure_local_garden(get_db())
 
 
 def combine_raw_query(raw_query: dict, new_query: dict):
@@ -480,6 +445,9 @@ async def async_count(
 
     total = await async_get_db()[schema.collection].count_documents(filter)
 
+    if total is None:
+        return 0
+
     return total
 
 
@@ -502,6 +470,8 @@ def count(
 
     total = get_db()[schema.collection].count_documents(filter)
 
+    if total is None:
+        return 0
     return total
 
 
@@ -766,16 +736,16 @@ def _modify_updates(**kwargs):
         new_key = key.replace("__", ".").replace(".S.", ".$[].")
 
         if new_key.startswith("inc."):
-            new_key = new_key.replace("inc.", 1)
+            new_key = new_key.replace("inc.", "", 1)
             inc_values[new_key] = kwargs[key]
         elif new_key.startswith("pull."):
-            new_key = new_key.replace("pull.", 1)
+            new_key = new_key.replace("pull.", "", 1)
             pull_values[new_key] = kwargs[key]
         elif new_key.startswith("push.all."):
-            new_key = new_key.replace("push.all.", 1)
+            new_key = new_key.replace("push.all.", "", 1)
             push_values[new_key] = {"$each": kwargs[key]}
         elif new_key.startswith("set."):
-            new_key = new_key.replace("set.", 1)
+            new_key = new_key.replace("set.", "", 1)
             set_values[new_key] = kwargs[key]
         else:
             set_values[new_key] = kwargs[key]

@@ -765,8 +765,10 @@ def handle_event(event):
         ):
             # To save memory, we need to remove children
             if event.payload_type == "Garden":
-                del event.payload.children
-                del event.payload.systems
+                if hasattr(event.payload, "children"):
+                    del event.payload.children
+                if hasattr(event.payload, "systems"):
+                    del event.payload.systems
 
             if event.name == Events.GARDEN_CONFIGURED.name:
                 if event.payload.name != config.get("garden.name") and (

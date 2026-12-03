@@ -10,6 +10,7 @@ from pymongo.errors import PyMongoError
 
 import beer_garden
 import beer_garden.config as config
+from beer_garden.db.mongo.api import get_db
 from beer_garden.db.mongo.schema import (
     File,
     FileChunk,
@@ -24,13 +25,13 @@ from beer_garden.db.mongo.schema import (
 logger = logging.getLogger(__name__)
 
 
-def collection_exists(db_conn, collection_name: str) -> bool:
-    return collection_name in db_conn.list_collection_names(
+def collection_exists(collection_name: str) -> bool:
+    return collection_name in get_db().list_collection_names(
         filter={"name": collection_name}
     )
 
 
-def ensure_v2_to_v3_model_migration(db_conn):
+def ensure_v2_to_v3_model_migration():
     """Ensures that the Role model is flatten and Command model is an
     EmbeddedDocument
 
@@ -54,9 +55,9 @@ def ensure_v2_to_v3_model_migration(db_conn):
     """
 
     if (
-        not collection_exists(db_conn, "command")
-        or not collection_exists(db_conn, "principal")
-        or contains_field(Role.collection, "roles", db_conn)
+        not collection_exists("command")
+        or not collection_exists("principal")
+        or contains_field(Role.collection, "roles")
     ):
         logger.warning(
             "Encountered an error loading Roles or Systems. This is most likely because"
@@ -65,27 +66,27 @@ def ensure_v2_to_v3_model_migration(db_conn):
             " collections will be dropped."
         )
 
-        db_conn.drop_collection("principal")
-        db_conn.drop_collection("role")
-        db_conn.drop_collection("command")
-        db_conn.drop_collection("instance")
-        db_conn.drop_collection("system")
+        get_db().drop_collection("principal")
+        get_db().drop_collection("role")
+        get_db().drop_collection("command")
+        get_db().drop_collection("instance")
+        get_db().drop_collection("system")
 
 
-def contains_field(collection_name, field, db_conn):
+def contains_field(collection_name, field):
     """Checks if any record in the collection contains the specified field"""
 
-    collection = db_conn[collection_name]
+    collection = get_db()[collection_name]
 
     if collection.count_documents({field: {"$exists": True}}) > 0:
         return True
     return False
 
 
-def contains_fields(collection_name, fields, db_conn):
+def contains_fields(collection_name, fields):
     """Checks if any record in the collection contains one of the specified fields"""
 
-    collection = db_conn[collection_name]
+    collection = get_db()[collection_name]
 
     filter_criteria = {"$or": [{field: {"$exists": True}} for field in fields]}
 
@@ -94,20 +95,20 @@ def contains_fields(collection_name, fields, db_conn):
     return False
 
 
-def missing_field(collection_name, field, db_conn):
+def missing_field(collection_name, field):
     """Checks if any record in the collection is missing the specified field"""
-    collection = db_conn[collection_name]
+    collection = get_db()[collection_name]
 
     if collection.count_documents({field: {"$exists": False}}) > 0:
         return True
     return False
 
 
-def ensure_v3_24_model_migration(db_conn):
+def ensure_v3_24_model_migration():
     """Ensures that the Garden model migration to yaml configs"""
 
     # Look for 3.23 fields
-    if contains_field(Garden.collection, "connection_params", db_conn):
+    if contains_field(Garden.collection, "connection_params"):
         import os
         from pathlib import Path
 
@@ -120,7 +121,7 @@ def ensure_v3_24_model_migration(db_conn):
             " files, then drop the Garden collection to be rebuilt."
         )
 
-        garden_collection = db_conn[Garden.collection]
+        garden_collection = get_db()[Garden.collection]
 
         if garden_collection.count_documents({}) > 1:
             if not os.path.exists(config.get("children.directory")):
@@ -154,10 +155,10 @@ def ensure_v3_24_model_migration(db_conn):
                         ) as ff:
                             yaml.dump(garden_file_data, ff, allow_unicode=True)
 
-        db_conn.drop_collection(Garden.collection)
+        get_db().drop_collection(Garden.collection)
 
 
-def ensure_v3_27_model_migration(db_conn):
+def ensure_v3_27_model_migration():
     """Ensures that the Role model is consolidated
 
     In Version 3.26 and earlier the utilized role assignments to determine the
@@ -170,7 +171,7 @@ def ensure_v3_27_model_migration(db_conn):
 
     """
 
-    collections = db_conn.list_collection_names()
+    collections = get_db().list_collection_names()
 
     # Look for 3.26 Collections
     for legacy_user_collection in ["remote_role", "role_assignment", "remote_user"]:
@@ -183,21 +184,21 @@ def ensure_v3_27_model_migration(db_conn):
                 " will be rebuilt."
             )
 
-            db_conn.drop_collection("role")
-            db_conn.drop_collection("remote_role")
-            db_conn.drop_collection("role_assignment")
-            db_conn.drop_collection("user")
-            db_conn.drop_collection("remote_user")
-            db_conn.drop_collection("user_token")
-            db_conn.drop_collection("legacy_role")
+            get_db().drop_collection("role")
+            get_db().drop_collection("remote_role")
+            get_db().drop_collection("role_assignment")
+            get_db().drop_collection("user")
+            get_db().drop_collection("remote_user")
+            get_db().drop_collection("user_token")
+            get_db().drop_collection("legacy_role")
 
             return
 
     # Look for 3.26 fields
     if (
-        contains_field(Role.collection, "permissions", db_conn)
-        or contains_field(User.collection, "role_assignments", db_conn)
-        or contains_field(UserToken.collection, "user", db_conn)
+        contains_field(Role.collection, "permissions")
+        or contains_field(User.collection, "role_assignments")
+        or contains_field(UserToken.collection, "user")
     ):
         logger.warning(
             "Encountered an error loading Roles or Users or User Tokens. This is most"
@@ -206,26 +207,26 @@ def ensure_v3_27_model_migration(db_conn):
             " remote_user, and user_token collections will be dropped."
         )
 
-        db_conn.drop_collection("role")
-        db_conn.drop_collection("remote_role")
-        db_conn.drop_collection("role_assignment")
-        db_conn.drop_collection("user")
-        db_conn.drop_collection("remote_user")
-        db_conn.drop_collection("user_token")
-        db_conn.drop_collection("legacy_role")
+        get_db().drop_collection("role")
+        get_db().drop_collection("remote_role")
+        get_db().drop_collection("role_assignment")
+        get_db().drop_collection("user")
+        get_db().drop_collection("remote_user")
+        get_db().drop_collection("user_token")
+        get_db().drop_collection("legacy_role")
 
 
-def ensure_v3_29_model_migration(db_conn):
+def ensure_v3_29_model_migration():
 
     batch_size = config.get("db.prune.batch_size", default=-1)
-    if missing_field("request", "command_display_name", db_conn):
+    if missing_field("request", "command_display_name"):
         logger.warning(
             "Command display name was not found in Requests and will be added. This is most"
             " likely because the database is using the old (v3.29) style of storing in"
             " the database."
         )
         request_updates = []
-        request_collection = db_conn[Request.collection]
+        request_collection = get_db()[Request.collection]
         for legacy_request in request_collection.find(
             {"command_display_name": {"$exists": False}}
         ):
@@ -241,17 +242,17 @@ def ensure_v3_29_model_migration(db_conn):
             request_collection.bulk_write(request_updates, ordered=False)
 
 
-def ensure_v3_35_model_migration(db_conn):
+def ensure_v3_35_model_migration():
 
     batch_size = config.get("db.prune.batch_size", default=-1)
-    if contains_field(Request.collection, "parent", db_conn):
+    if contains_field(Request.collection, "parent"):
         logger.warning(
             "Request Parent DBRef was found in Requests and will be migrated to parent_id."
             " This is most likely because the database is using the old (v3.35) style of"
             " storing in the database."
         )
         request_updates = []
-        request_collection = db_conn[Request.collection]
+        request_collection = get_db()[Request.collection]
         for legacy_request in request_collection.find({"parent": {"$exists": True}}):
             if legacy_request:
                 if "parent" in legacy_request and isinstance(
@@ -273,13 +274,13 @@ def ensure_v3_35_model_migration(db_conn):
             request_collection.bulk_write(request_updates, ordered=False)
 
 
-def ensure_v3_XX_model_migration(db_conn):
+def ensure_v3_XX_model_migration():
     target_version = "V3.XX"
 
     batch_size = config.get("db.prune.batch_size", default=-1)
 
-    if contains_fields(Garden.collection, ["systems"], db_conn):
-        garden_collection = db_conn[Garden.collection]
+    if contains_fields(Garden.collection, ["systems"]):
+        garden_collection = get_db()[Garden.collection]
         result = garden_collection.update_many({}, {"$unset": {"systems": ""}})
         logger.info(f"Migrating {result.modified_count} Gardens to remove Systems Ref.")
 
@@ -290,14 +291,14 @@ def ensure_v3_XX_model_migration(db_conn):
     file_chunks_updates = []
     raw_file_updates = []
 
-    request_collection = db_conn[Request.collection]
-    gridfs_files_collection = db_conn["fs.files"]
-    gridfs_chunks_collection = db_conn["fs.chunks"]
-    file_collection = db_conn[File.collection]
-    file_chunks_collection = db_conn[FileChunk.collection]
-    raw_file_collection = db_conn["raw_file"]
+    request_collection = get_db()[Request.collection]
+    gridfs_files_collection = get_db()["fs.files"]
+    gridfs_chunks_collection = get_db()["fs.chunks"]
+    file_collection = get_db()[File.collection]
+    file_chunks_collection = get_db()[FileChunk.collection]
+    raw_file_collection = get_db()["raw_file"]
 
-    if contains_field(Request.collection, "output_gridfs", db_conn):
+    if contains_field(Request.collection, "output_gridfs"):
 
         output_gridfs_count = request_collection.count_documents(
             {"output_gridfs": {"$exists": True}}
@@ -380,7 +381,7 @@ def ensure_v3_XX_model_migration(db_conn):
                     )
                     request_updates = []
 
-    if contains_field(Request.collection, "parameters_gridfs", db_conn):
+    if contains_field(Request.collection, "parameters_gridfs"):
 
         parameters_gridfs_count = request_collection.count_documents(
             {"parameters_gridfs": {"$exists": True}}
@@ -463,7 +464,7 @@ def ensure_v3_XX_model_migration(db_conn):
                     )
                     gridfs_chunks_updates = []
 
-    if contains_field(File.collection, "request", db_conn):
+    if contains_field(File.collection, "request"):
         file_count = file_collection.count_documents({"request": {"$exists": True}})
         logger.warning(
             f"File request DBRef was found in {file_count} Files and"
@@ -512,7 +513,7 @@ def ensure_v3_XX_model_migration(db_conn):
                     )
                     file_chunks_updates = []
 
-    if contains_field(File.collection, "job", db_conn):
+    if contains_field(File.collection, "job"):
         file_count = file_collection.count_documents({"job": {"$exists": True}})
         logger.warning(
             f"File job DBRef was found in {file_count} Files and will be migrated to owner_id."
@@ -558,7 +559,7 @@ def ensure_v3_XX_model_migration(db_conn):
                     )
                     file_chunks_updates = []
 
-    if contains_field("raw_file", "request", db_conn):
+    if contains_field("raw_file", "request"):
         raw_file_count = file_collection.count_documents({"request": {"$exists": True}})
         logger.warning(
             f"Raw File request DBRef was found in {raw_file_count} Files and will be"
@@ -681,18 +682,18 @@ def ensure_v3_XX_model_migration(db_conn):
         )
         raw_file_collection.bulk_write(raw_file_updates, ordered=False)
 
-    if "raw_file" in db_conn.list_collection_names():
+    if "raw_file" in get_db().list_collection_names():
         logger.info(f"{target_version} Model Migration: Delete Raw Files Collection ")
-        db_conn.drop_collection("raw_file")
+        get_db().drop_collection("raw_file")
 
 
-def find_root_command_type(request, db_conn):
+def find_root_command_type(request):
     command_type = getattr(request, "command_type", "ACTION")
     if ("has_parent" in request and request["has_parent"]) or (
         "parent" in request and request["parent"] is not None
     ):
         try:
-            parent = db_conn[Request.collection].find_one(
+            parent = get_db()[Request.collection].find_one(
                 {"_id": request["parent"].id},
                 {
                     "has_parent": 1,
@@ -702,7 +703,7 @@ def find_root_command_type(request, db_conn):
                 },
             )
             if parent:
-                return find_root_command_type(parent, db_conn)
+                return find_root_command_type(parent)
         except PyMongoError:
             # if any exception is thrown, just return what we currently have
             pass
@@ -710,11 +711,11 @@ def find_root_command_type(request, db_conn):
     return command_type
 
 
-def ensure_v3_30_model_migration(db_conn):
+def ensure_v3_30_model_migration():
 
     batch_size = config.get("db.prune.batch_size", default=-1)
 
-    request_collection = db_conn[Request.collection]
+    request_collection = get_db()[Request.collection]
 
     # Migration to ensure source_garden and target_garden are set
     # for new cancellation logic
@@ -728,16 +729,14 @@ def ensure_v3_30_model_migration(db_conn):
         {"$set": {"target_garden": config.get("garden.name")}},
     )
 
-    if contains_fields(
-        Garden.collection, ["status", "status_info", "namespaces"], db_conn
-    ):
+    if contains_fields(Garden.collection, ["status", "status_info", "namespaces"]):
         logger.warning(
             "Status or namespaces was found in Garden and will be removed. This is most"
             " likely because the database is using the old (v3.29) style of storing in"
             " the database."
         )
         garden_updates = []
-        garden_collection = db_conn[Garden.collection]
+        garden_collection = get_db()[Garden.collection]
         for legacy_garden in garden_collection.find():
             garden_updates.append(
                 UpdateOne(
@@ -751,7 +750,7 @@ def ensure_v3_30_model_migration(db_conn):
         if len(garden_updates) > 0:
             garden_collection.bulk_write(garden_updates, ordered=False)
 
-    if missing_field("request", "root_command_type", db_conn):
+    if missing_field("request", "root_command_type"):
         logger.warning(
             "Root Command Type was not found in Requests and will be added."
             " This is most likely because the database is using the old (v3.29) style of"
@@ -793,15 +792,15 @@ def ensure_v3_30_model_migration(db_conn):
             request_collection.bulk_write(updates, ordered=False)
             logger.warning(f"Migrating root_command_type for {len(updates)} Requests")
 
-    if missing_field(File.collection, "root_command_type", db_conn):
+    if missing_field(File.collection, "root_command_type"):
         logger.warning(
             "Root Command Type was not found in File/File Chunk and will be added."
             " This is most likely because the database is using the old (v3.29) style of"
             " storing in the database."
         )
 
-        file_collection = db_conn[File.collection]
-        file_chunk_collection = db_conn[FileChunk.collection]
+        file_collection = get_db()[File.collection]
+        file_chunk_collection = get_db()[FileChunk.collection]
         file_updates = []
         file_chunk_updates = []
         for legacy_file in file_collection.find(
@@ -819,7 +818,7 @@ def ensure_v3_30_model_migration(db_conn):
         ):
             if legacy_file:
 
-                file_request = db_conn[Request.collection].find_one(
+                file_request = get_db()[Request.collection].find_one(
                     {"_id": legacy_file["request"]},
                     {"root_command_type": 1, "updated_at": 1, "status": 1},
                 )
@@ -875,16 +874,16 @@ def ensure_v3_30_model_migration(db_conn):
             file_updates = []
             file_chunk_updates = []
 
-    if missing_field("raw_file", "root_command_type", db_conn):
+    if missing_field("raw_file", "root_command_type"):
         logger.warning(
             "Root Command Type was not found in File/File Chunk and will be added."
             " This is most likely because the database is using the old (v3.29) style of"
             " storing in the database."
         )
 
-        raw_file_collection = db_conn["raw_file"]
-        grid_fs_files_collection = db_conn["fs.files"]
-        grid_fs_chunks_collection = db_conn["fs.chunks"]
+        raw_file_collection = get_db()["raw_file"]
+        grid_fs_files_collection = get_db()["fs.files"]
+        grid_fs_chunks_collection = get_db()["fs.chunks"]
 
         raw_file_updates = []
         gridfs_updates = []
@@ -904,7 +903,7 @@ def ensure_v3_30_model_migration(db_conn):
         ):
             if legacy_raw_file:
 
-                raw_file_request = db_conn[Request.collection].find_one(
+                raw_file_request = get_db()[Request.collection].find_one(
                     {"_id": legacy_raw_file["request"]},
                     {"root_command_type": 1, "updated_at": 1, "status": 1},
                 )
@@ -1005,7 +1004,7 @@ def ensure_v3_30_model_migration(db_conn):
             )
             gridfs_chunk_updates = []
 
-    if missing_field("fs.files", "root_command_type", db_conn):
+    if missing_field("fs.files", "root_command_type"):
 
         logger.warning(
             "Root Command Type was not found in GridFS and will be added."
@@ -1013,8 +1012,8 @@ def ensure_v3_30_model_migration(db_conn):
             " storing in the database."
         )
 
-        grid_fs_files_collection = db_conn["fs.files"]
-        grid_fs_chunks_collection = db_conn["fs.chunks"]
+        grid_fs_files_collection = get_db()["fs.files"]
+        grid_fs_chunks_collection = get_db()["fs.chunks"]
 
         gridfs_updates = []
         gridfs_chunk_updates = []
@@ -1128,15 +1127,15 @@ def ensure_v3_30_model_migration(db_conn):
             )
             gridfs_chunk_updates = []
 
-    if missing_field("system", "garden_name", db_conn):
+    if missing_field("system", "garden_name"):
         logger.warning(
             "Garden Name was not found in Systems and will be added."
             " This is most likely because the database is using the old (v3.29) style of"
             " storing in the database."
         )
 
-        system_collection = db_conn[System.collection]
-        garden_collection = db_conn[Garden.collection]
+        system_collection = get_db()[System.collection]
+        garden_collection = get_db()[Garden.collection]
 
         updates = []
         for legacy_system in system_collection.find(
@@ -1178,11 +1177,11 @@ def ensure_v3_30_model_migration(db_conn):
             logger.warning(f"Migrating garden_name for {len(updates)} Systems")
 
 
-def ensure_model_migration(db_conn):
+def ensure_model_migration():
     """Ensures that the database is properly migrated. All migrations ran from this
     single function for easy management"""
 
-    previous_config = db_conn["configuration"].find_one()
+    previous_config = get_db()["configuration"].find_one()
 
     if not previous_config or previous_config.get("version") != str(
         beer_garden.__version__
@@ -1198,16 +1197,16 @@ def ensure_model_migration(db_conn):
         if not previous_config or Version(previous_config.get("version")) < Version(
             "3.30.0"
         ):
-            ensure_v2_to_v3_model_migration(db_conn)
-            ensure_v3_24_model_migration(db_conn)
-            ensure_v3_27_model_migration(db_conn)
-            ensure_v3_29_model_migration(db_conn)
-            ensure_v3_30_model_migration(db_conn)
+            ensure_v2_to_v3_model_migration()
+            ensure_v3_24_model_migration()
+            ensure_v3_27_model_migration()
+            ensure_v3_29_model_migration()
+            ensure_v3_30_model_migration()
 
         if not previous_config or Version(previous_config.get("version")) < Version(
             "3.35.0"
         ):
-            ensure_v3_35_model_migration(db_conn)
+            ensure_v3_35_model_migration()
 
         # if not previous_config or Version(previous_config.get("version")) < Version(
         #     "3.XX.0"
@@ -1215,4 +1214,4 @@ def ensure_model_migration(db_conn):
         #     ensure_v3_XX_model_migration()
 
     # TODO Update Version Logic Above to migrate properly
-    ensure_v3_XX_model_migration(db_conn)
+    ensure_v3_XX_model_migration()

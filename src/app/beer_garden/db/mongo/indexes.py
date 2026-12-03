@@ -6,13 +6,14 @@ from pymongo import ASCENDING, DESCENDING, IndexModel, UpdateMany
 from pymongo.errors import OperationFailure
 
 import beer_garden.config as config
+from beer_garden.db.mongo.api import get_db
 from beer_garden.db.mongo.schema import MongoSchema
 from beer_garden.errors import IndexOperationError
 
 logger = logging.getLogger(__name__)
 
 
-def update_request_ttl_indexes(command_type, ttl, previous_ttl, db_conn):
+def update_request_ttl_indexes(command_type, ttl, previous_ttl):
 
     request_index = f"{command_type.lower()}_updated_at_index_tt"
     gridfs_index = f"{command_type.lower()}_updated_at_gridfs_index_ttl"
@@ -22,29 +23,29 @@ def update_request_ttl_indexes(command_type, ttl, previous_ttl, db_conn):
     file_chunk_index = f"{command_type.lower()}_updated_at_file_chunk_index_ttl"
 
     if ttl != previous_ttl or ttl < 0:
-        if request_index in db_conn["request"].index_information():
-            db_conn["request"].drop_index(request_index)
+        if request_index in get_db()["request"].index_information():
+            get_db()["request"].drop_index(request_index)
             logger.warning(f"Dropped old {request_index} index")
 
-        if gridfs_index in db_conn["fs.files"].index_information():
-            db_conn["fs.files"].drop_index(gridfs_index)
+        if gridfs_index in get_db()["fs.files"].index_information():
+            get_db()["fs.files"].drop_index(gridfs_index)
             logger.warning(f"Dropped old {gridfs_index} index")
 
-        if gridfs_chunk_index in db_conn["fs.chunks"].index_information():
-            db_conn["fs.chunks"].drop_index(gridfs_chunk_index)
+        if gridfs_chunk_index in get_db()["fs.chunks"].index_information():
+            get_db()["fs.chunks"].drop_index(gridfs_chunk_index)
             logger.warning(f"Dropped old {gridfs_chunk_index} index")
 
-        if file_index in db_conn["file"].index_information():
-            db_conn["file"].drop_index(file_index)
+        if file_index in get_db()["file"].index_information():
+            get_db()["file"].drop_index(file_index)
             logger.warning(f"Dropped old {file_index} index")
 
-        if file_chunk_index in db_conn["file_chunk"].index_information():
-            db_conn["file_chunk"].drop_index(file_chunk_index)
+        if file_chunk_index in get_db()["file_chunk"].index_information():
+            get_db()["file_chunk"].drop_index(file_chunk_index)
             logger.warning(f"Dropped old {file_chunk_index} index")
 
     if ttl > -1:
-        if request_index not in db_conn["request"].index_information():
-            db_conn["request"].create_index(
+        if request_index not in get_db()["request"].index_information():
+            get_db()["request"].create_index(
                 [("updated_at", 1)],
                 name=request_index,
                 expireAfterSeconds=ttl * 60,
@@ -55,8 +56,8 @@ def update_request_ttl_indexes(command_type, ttl, previous_ttl, db_conn):
             )
             logger.warning(f"Created new {request_index} index")
 
-        if gridfs_index not in db_conn["fs.files"].index_information():
-            db_conn["fs.files"].create_index(
+        if gridfs_index not in get_db()["fs.files"].index_information():
+            get_db()["fs.files"].create_index(
                 [("updated_at", 1)],
                 name=gridfs_index,
                 expireAfterSeconds=ttl * 60,
@@ -67,8 +68,8 @@ def update_request_ttl_indexes(command_type, ttl, previous_ttl, db_conn):
             )
             logger.warning(f"Created new {gridfs_index} index")
 
-        if gridfs_chunk_index not in db_conn["fs.chunks"].index_information():
-            db_conn["fs.chunks"].create_index(
+        if gridfs_chunk_index not in get_db()["fs.chunks"].index_information():
+            get_db()["fs.chunks"].create_index(
                 [("updated_at", 1)],
                 name=gridfs_chunk_index,
                 expireAfterSeconds=ttl * 60,
@@ -79,8 +80,8 @@ def update_request_ttl_indexes(command_type, ttl, previous_ttl, db_conn):
             )
             logger.warning(f"Created new {gridfs_chunk_index} index")
 
-        if raw_file_index not in db_conn["raw_file"].index_information():
-            db_conn["raw_file"].create_index(
+        if raw_file_index not in get_db()["raw_file"].index_information():
+            get_db()["raw_file"].create_index(
                 [("updated_at", 1)],
                 name=raw_file_index,
                 expireAfterSeconds=ttl * 60,
@@ -91,8 +92,8 @@ def update_request_ttl_indexes(command_type, ttl, previous_ttl, db_conn):
             )
             logger.warning(f"Created new {raw_file_index} index")
 
-        if file_index not in db_conn["file"].index_information():
-            db_conn["file"].create_index(
+        if file_index not in get_db()["file"].index_information():
+            get_db()["file"].create_index(
                 [("updated_at", 1)],
                 name=file_index,
                 expireAfterSeconds=ttl * 60,
@@ -104,8 +105,8 @@ def update_request_ttl_indexes(command_type, ttl, previous_ttl, db_conn):
             )
             logger.warning(f"Created new {file_index} index")
 
-        if file_chunk_index not in db_conn["file_chunk"].index_information():
-            db_conn["file_chunk"].create_index(
+        if file_chunk_index not in get_db()["file_chunk"].index_information():
+            get_db()["file_chunk"].create_index(
                 [("updated_at", 1)],
                 name=file_chunk_index,
                 expireAfterSeconds=ttl * 60,
@@ -118,25 +119,25 @@ def update_request_ttl_indexes(command_type, ttl, previous_ttl, db_conn):
             logger.warning(f"Created new {file_chunk_index} index")
 
 
-def update_file_ttl_indexes(ttl, previous_ttl, db_conn):
+def update_file_ttl_indexes(ttl, previous_ttl):
 
     file_index = "updated_at_file_index_ttl"
     file_chunk_index = "updated_at_file_chunk_index_ttl"
 
     if ttl != previous_ttl or ttl < 0:
 
-        if file_index in db_conn["file"].index_information():
-            db_conn["file"].drop_index(file_index)
+        if file_index in get_db()["file"].index_information():
+            get_db()["file"].drop_index(file_index)
             logger.warning(f"Dropped old {file_index} index")
 
-        if file_chunk_index in db_conn["file_chunk"].index_information():
-            db_conn["file_chunk"].drop_index(file_chunk_index)
+        if file_chunk_index in get_db()["file_chunk"].index_information():
+            get_db()["file_chunk"].drop_index(file_chunk_index)
             logger.warning(f"Dropped old {file_chunk_index} index")
 
     if ttl > -1:
 
-        if file_index not in db_conn["file"].index_information():
-            db_conn["file"].create_index(
+        if file_index not in get_db()["file"].index_information():
+            get_db()["file"].create_index(
                 [("updated_at", 1)],
                 name=file_index,
                 expireAfterSeconds=ttl * 60,
@@ -147,8 +148,8 @@ def update_file_ttl_indexes(ttl, previous_ttl, db_conn):
             )
             logger.warning(f"Created new {file_index} index")
 
-        if file_chunk_index not in db_conn["file_chunk"].index_information():
-            db_conn["file_chunk"].create_index(
+        if file_chunk_index not in get_db()["file_chunk"].index_information():
+            get_db()["file_chunk"].create_index(
                 [("updated_at", 1)],
                 name=file_chunk_index,
                 expireAfterSeconds=ttl * 60,
@@ -159,13 +160,13 @@ def update_file_ttl_indexes(ttl, previous_ttl, db_conn):
             logger.warning(f"Created new {file_chunk_index} index")
 
 
-def update_ttl_indexes(db_conn):
+def update_ttl_indexes():
 
     action_ttl = config.get("db.prune.ttl.action", default=-1)
     info_ttl = config.get("db.prune.ttl.info", default=15)
     file_ttl = config.get("db.prune.ttl.file", default=15)
 
-    previous_config = db_conn["configuration"].find_one()
+    previous_config = get_db()["configuration"].find_one()
 
     if not previous_config:
         previous_config = {}
@@ -175,19 +176,17 @@ def update_ttl_indexes(db_conn):
     # before the TTL expires
 
     update_request_ttl_indexes(
-        "ACTION", action_ttl, previous_config.get("action_ttl", -1, db_conn)
+        "ACTION", action_ttl, previous_config.get("action_ttl", -1)
     )
-    update_request_ttl_indexes(
-        "INFO", info_ttl, previous_config.get("info_ttl", 15), db_conn
-    )
-    update_request_ttl_indexes("TEMP", 1, 1, db_conn)
-    update_request_ttl_indexes("ADMIN", 1, 1, db_conn)
+    update_request_ttl_indexes("INFO", info_ttl, previous_config.get("info_ttl", 15))
+    update_request_ttl_indexes("TEMP", 1, 1)
+    update_request_ttl_indexes("ADMIN", 1, 1)
 
-    update_file_ttl_indexes(file_ttl, previous_config.get("file_ttl", 15), db_conn)
+    update_file_ttl_indexes(file_ttl, previous_config.get("file_ttl", 15))
 
 
-def ensure_indexes(schema: MongoSchema, db_conn):
-    existing = db_conn[schema.collection].index_information()
+def ensure_indexes(schema: MongoSchema):
+    existing = get_db()[schema.collection].index_information()
 
     schema_indexes = []
     for spec_index in schema.indexes:
@@ -219,10 +218,10 @@ def ensure_indexes(schema: MongoSchema, db_conn):
             schema_indexes.append(IndexModel(ordered_fields, **new_index))
 
     if len(schema_indexes) > 0:
-        db_conn[schema.collection].create_indexes(schema_indexes)
+        get_db()[schema.collection].create_indexes(schema_indexes)
 
 
-def check_indexes(schema: MongoSchema, db_conn):
+def check_indexes(schema: MongoSchema):
     """Ensures indexes are correct.
 
     If any indexes are missing they will be created.
@@ -232,7 +231,6 @@ def check_indexes(schema: MongoSchema, db_conn):
 
     Args:
         schema (MongoSchema): The model schema
-        db_conn: Connection object for database
 
     Returns:
         None
@@ -243,7 +241,7 @@ def check_indexes(schema: MongoSchema, db_conn):
 
     try:
 
-        existing = db_conn[schema.collection].index_information()
+        existing = get_db()[schema.collection].index_information()
 
         if schema.collection == "request" and "parent_instance_index" in existing:
             raise IndexOperationError("Old Request index found, rebuilding")
@@ -268,9 +266,9 @@ def check_indexes(schema: MongoSchema, db_conn):
                     index,
                     schema.collection,
                 )
-                db_conn[schema.collection].drop_index(index)
+                get_db()[schema.collection].drop_index(index)
 
-        ensure_indexes(schema, db_conn)
+        ensure_indexes(schema)
 
     except (IndexOperationError, OperationFailure):
         logger.warning(
@@ -286,7 +284,7 @@ def check_indexes(schema: MongoSchema, db_conn):
         # small and built in the background anyway just redo all of them
 
         try:
-            db_conn[schema.collection].drop_indexes()
+            get_db()[schema.collection].drop_indexes()
             logger.warning("Dropped indexes for %s collection", schema.collection)
         except OperationFailure:
             logger.error(
@@ -302,12 +300,12 @@ def check_indexes(schema: MongoSchema, db_conn):
             )
 
             # bg-utils 2.3.3 -> 2.3.4 create the `has_parent` field
-            _update_request_has_parent_model(db_conn)
+            _update_request_has_parent_model()
 
             logger.warning("Request definition check/update complete.")
 
         try:
-            ensure_indexes(schema, db_conn)
+            ensure_indexes(schema)
             logger.warning("%s indexes rebuilt successfully", schema.collection)
         except OperationFailure:
             logger.error(
@@ -317,7 +315,7 @@ def check_indexes(schema: MongoSchema, db_conn):
             raise
 
 
-def _update_request_has_parent_model(db_conn):
+def _update_request_has_parent_model():
     from .schema import Request as SchemaRequest
 
     updates = []
@@ -327,4 +325,4 @@ def _update_request_has_parent_model(db_conn):
             {"parent_id": {"$not": {"$eq": None}}}, {"$set": {"has_parent": True}}
         )
     )
-    db_conn[SchemaRequest.collection].bulk_write(updates, ordered=False)
+    get_db()[SchemaRequest.collection].bulk_write(updates, ordered=False)
