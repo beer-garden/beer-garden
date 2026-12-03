@@ -7,6 +7,7 @@ import { useSearchParams } from "react-router-dom";
 
 import { Command, Instance, System } from "../models/brewtils-types";
 import { RequestCommand } from "../models/models";
+import { useSnackbar } from "../providers/SnackbarProvider";
 import { DetermineLatestSystemVersion } from "../services/system_service";
 import { CompareObjects } from "../services/util_service";
 
@@ -50,6 +51,8 @@ function CommandSelect({
   );
 
   const [_searchParams, setSearchParams] = useSearchParams();
+
+  const showSnackbar = useSnackbar();
 
   useEffect(() => {
     const namespaceList: Array<string> = [];
@@ -171,6 +174,12 @@ function CommandSelect({
       !namespaceList.includes(selectedNamespace)
     ) {
       setSelectedNamespace(undefined);
+      showSnackbar({
+        severity: "error",
+        summary: "Error",
+        detail: `Invalid namespace: ${selectedNamespace}`,
+        life: 3000,
+      });
     }
 
     if (
@@ -191,6 +200,12 @@ function CommandSelect({
       !systemNameList.includes(selectedSystemName)
     ) {
       setSelectedSystemName(undefined);
+      showSnackbar({
+        severity: "error",
+        summary: "Error",
+        detail: `Invalid system name: ${selectedSystemName}`,
+        life: 3000,
+      });
     }
 
     if (
@@ -217,6 +232,12 @@ function CommandSelect({
       !systemVersionList.includes(selectedVersion)
     ) {
       setSelectedVersion(undefined);
+      showSnackbar({
+        severity: "error",
+        summary: "Error",
+        detail: `Invalid system version: ${selectedVersion}`,
+        life: 3000,
+      });
     }
 
     if (instanceList.length === 1 && selectedInstance !== instanceList[0]) {
