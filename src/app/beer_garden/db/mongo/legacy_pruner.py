@@ -83,7 +83,7 @@ def prune_requests(ttl_name):
         )
         raw_query = db.combine_raw_query(raw_query, {"command_type": "INFO"})
 
-    request_cursor = db.get_db()[Request.collection].query(raw_query, {"_id": 1})
+    request_cursor = db.get_db()[Request.collection].find(raw_query, {"_id": 1})
 
     request_ids = []
 
@@ -119,7 +119,7 @@ def prune_request_cursor(
 
             # Get children
             if request:
-                child_cursor = db.get_db()[Request.collection].query(
+                child_cursor = db.get_db()[Request.collection].find(
                     {"parent_id": str(request["_id"])}, {"_id": 1}
                 )
                 prune_request_cursor(child_cursor, batch_size, label, request_ids)
@@ -172,7 +172,7 @@ def prune_files():
         batch_size = config.get("db.prune.batch_size")
 
         try:
-            for file in db.get_db()[File.collection].query(
+            for file in db.get_db()[File.collection].find(
                 {
                     "$and": [
                         {"updated_at": {"$lt": delete_older_than}},
@@ -224,7 +224,7 @@ def prune_orphan_files():
     timeout = datetime.now(timezone.utc) - timedelta(minutes=ttl)
 
     batch_size = config.get("db.prune.batch_size")
-    orphaned_files = db.get_db()[File.collection].query(
+    orphaned_files = db.get_db()[File.collection].find(
         {"updated_at": {"$lte": timeout}}, {"_id": 1, "owner_id": 1, "owner_type": 1}
     )
     if batch_size > 0:
@@ -290,7 +290,7 @@ def prune_missed_temp_command():
 
     batch_size = config.get("db.prune.batch_size")
 
-    temp_requests = db.get_db()[Request.collection].query(
+    temp_requests = db.get_db()[Request.collection].find(
         raw_filter, {"_id": 1, "parent_id": 1}
     )
     if batch_size > 0:
@@ -437,7 +437,7 @@ def prune_orphan_command_type(command_type):
 
     batch_size = config.get("db.prune.batch_size")
 
-    orphaned_requests = db.get_db()[Request.collection].query(
+    orphaned_requests = db.get_db()[Request.collection].find(
         raw_filter, {"_id": 1, "parent_id": 1}
     )
     if batch_size > 0:
