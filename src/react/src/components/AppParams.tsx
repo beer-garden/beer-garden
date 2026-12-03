@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { RequestCommand } from "../models/models";
@@ -6,7 +6,7 @@ import { RequestCommand } from "../models/models";
 function AppParams({ addRequestItem }: { addRequestItem: any }) {
   const [searchParams, _setSearchParams] = useSearchParams();
 
-  useMemo(() => {
+  useEffect(() => {
     const paramsNamespace = searchParams.get("namespace") ?? undefined;
     const paramsSystem = searchParams.get("system") ?? undefined;
     const paramsSystemVersion = searchParams.get("version") ?? undefined;
