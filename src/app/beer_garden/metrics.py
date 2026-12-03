@@ -96,7 +96,7 @@ in_progress_request_gauge = Gauge(
 def request_latency(start_time):
     """Measure request latency in seconds as a float."""
     return (datetime.datetime.now(datetime.timezone.utc) - start_time).total_seconds()
-    
+
 
 def initialize_counts():
     requests = db.query(

@@ -944,7 +944,7 @@ def process_request(
         ) from ex
 
     # Metrics
-    # request_created(request)
+    request_created(request)
 
     return request
 
@@ -1029,6 +1029,11 @@ def save_request(
 
     if request.status is None:
         request.status = "CREATED"
+
+    if request.status == "CREATED" and (
+        not hasattr(request, "created_at") or request.created_at is None
+    ):
+        request.created_at = datetime.datetime.now(tz=datetime.timezone.utc)
 
     if validation:
         if request.status not in Request.STATUS_LIST:
@@ -1324,7 +1329,7 @@ def start_request(request_id: str = None, request: Request = None) -> Request:
     request = save_request(request)
 
     # Metrics
-    # request_started(request)
+    request_started(request)
 
     return request
 
@@ -1362,7 +1367,7 @@ def complete_request(
     request = save_request(request)
 
     # Metrics
-    # request_completed(request)
+    request_completed(request)
 
     return request
 
