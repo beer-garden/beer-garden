@@ -2,70 +2,76 @@
 from unittest.mock import Mock
 
 import pytest
-from brewtils.models import Role, User
+from brewtils.models import Command, Garden, Instance, Role, System, User
 from tornado.httpclient import HTTPError, HTTPRequest
 
 import beer_garden.router
 from beer_garden.api.http.authentication import issue_token_pair
-from beer_garden.db.mongo.models import Command, Garden, Instance, System
+from beer_garden.db.mongo.api import create, delete
 from beer_garden.role import create_role, delete_role
 from beer_garden.user import create_user, delete_user
 
 
 @pytest.fixture(autouse=True)
 def garden_permitted(system_permitted, system_not_permitted):
-    garden = Garden(
-        name="somegarden",
-        connection_type="LOCAL",
-        systems=[system_permitted, system_not_permitted],
-    ).save()
+    garden = create(
+        Garden(
+            name="somegarden",
+            connection_type="LOCAL",
+            systems=[system_permitted, system_not_permitted],
+        )
+    )
 
     yield garden
-    garden.delete()
+    delete(garden)
 
 
 @pytest.fixture(autouse=True)
 def system_permitted():
-    system = System(
-        name="permitted_system",
-        version="0.0.1",
-        namespace="somegarden",
-        instances=[
-            Instance(
-                name="foo",
-                queue_info={
-                    "admin": {"name": "admin.queue"},
-                    "request": {"name": "queue"},
-                },
-            )
-        ],
-        commands=[Command(name="icandoit")],
-    ).save()
+    system = create(
+        System(
+            name="permitted_system",
+            version="0.0.1",
+            namespace="somegarden",
+            instances=[
+                Instance(
+                    name="foo",
+                    queue_info={
+                        "admin": {"name": "admin.queue"},
+                        "request": {"name": "queue"},
+                    },
+                )
+            ],
+            commands=[Command(name="icandoit")],
+        )
+    )
 
     yield system
-    system.delete()
+    delete(system)
 
 
 @pytest.fixture(autouse=True)
 def system_not_permitted():
-    system = System(
-        name="permitted_not_system",
-        version="0.0.1",
-        namespace="somegarden",
-        instances=[
-            Instance(
-                name="foo",
-                queue_info={
-                    "admin": {"name": "admin.not_queue"},
-                    "request": {"name": "not_queue"},
-                },
-            )
-        ],
-        commands=[Command(name="icantdoit")],
-    ).save()
+    system = create(
+        System(
+            name="permitted_not_system",
+            version="0.0.1",
+            namespace="somegarden",
+            instances=[
+                Instance(
+                    name="foo",
+                    queue_info={
+                        "admin": {"name": "admin.not_queue"},
+                        "request": {"name": "not_queue"},
+                    },
+                )
+            ],
+            commands=[Command(name="icantdoit")],
+        )
+    )
 
     yield system
-    system.delete()
+    delete(system)
 
 
 @pytest.fixture

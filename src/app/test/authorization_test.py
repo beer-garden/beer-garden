@@ -18,8 +18,8 @@ from beer_garden.authorization import (
     check_global_roles,
     generate_permission_levels,
 )
-from beer_garden.db.mongo import models
 
+from beer_garden.db.mongo.api import create
 
 @pytest.fixture()
 def role_for_garden_scope():
@@ -106,13 +106,11 @@ def base_system(base_command, base_instance):
 
 @pytest.fixture
 def base_system_2():
-    system = models.System(
+    system = create(System(
         name="system2", namespace="namespace", version="1", instances=[], commands=[]
-    )
-    system.save()
+    ))
 
     yield system
-    system.delete()
 
 
 @pytest.fixture()

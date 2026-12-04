@@ -5,12 +5,12 @@ from typing import Optional
 from brewtils.models import User
 from ldap3 import Connection, Server
 from ldap3.core.exceptions import LDAPException
-from mongoengine import DoesNotExist
 from tornado.httputil import HTTPServerRequest
 
 from beer_garden import config
 from beer_garden.api.http.authentication.login_handlers.base import BaseLoginHandler
 from beer_garden.api.http.schemas.v1.token import TokenInputSchema
+from beer_garden.errors import NotFoundException
 from beer_garden.role import get_role
 from beer_garden.user import create_user, get_user, update_user
 
@@ -61,7 +61,7 @@ class LdapLoginHandler(BaseLoginHandler):
         for group in groups:
             try:
                 roles.append(get_role(role_name=group))
-            except DoesNotExist:
+            except NotFoundException:
                 pass
 
         logger.info(
@@ -109,7 +109,7 @@ class LdapLoginHandler(BaseLoginHandler):
                         if self.verify_ldap_password(conn):
                             try:
                                 authenticated_user = get_user(username=username)
-                            except DoesNotExist:
+                            except NotFoundException:
                                 authenticated_user = User(
                                     username=username, is_remote=True
                                 )

@@ -3,26 +3,26 @@ from base64 import b64decode, b64encode
 
 import pytest
 from brewtils.errors import ModelValidationError, NotFoundError
-from brewtils.models import FileStatus
-from mongoengine.fields import ObjectIdField
-
-import beer_garden.files as files
-from beer_garden.db.mongo.models import (
+from brewtils.models import (
     File,
     FileChunk,
+    FileStatus,
     FileTrigger,
     Job,
     Request,
     RequestTemplate,
 )
+from bson import ObjectId
+
+import beer_garden.db.api as db
+import beer_garden.files as files
 from beer_garden.errors import NotUniqueException
 
-
-@pytest.fixture(autouse=True)
-def drop():
-    yield
-    File.drop_collection()
-    FileChunk.drop_collection()
+# @pytest.fixture(autouse=True)
+# def drop():
+#     yield
+#     File.drop_collection()
+#     FileChunk.drop_collection()
 
 
 class TestFileOperations(object):
@@ -41,12 +41,13 @@ class TestFileOperations(object):
             file_name="my_test_data.txt",
             file_size=len(b64decode(base64_data)) * 4,
             chunk_size=len(b64decode(base64_data)),
-            id=str(ObjectIdField().to_python(None)),
+            id=str(ObjectId()),
             owner_type=None,
             owner_id=None,
+            chunks={},
         )
 
-        file.save()
+        file = db.create(file)
 
         for x in range(4):
             chunk = FileChunk(
@@ -54,16 +55,17 @@ class TestFileOperations(object):
                 file_id=str(file.id),
                 data=base64_data,
             )
-            chunk.save()
+            chunk = db.create(chunk)
             file.chunks[str(x)] = str(chunk.id)
 
-        file.save()
+        file = db.update(file)
 
         yield file
 
         for chunk in file.chunks.values():
-            FileChunk.objects(id=chunk).delete()
-        file.delete()
+            db.delete(chunk)
+
+        db.delete(file)
 
     def test_file_create_duplicate_id(self, simple_file):
         try:
@@ -109,7 +111,7 @@ class TestFileOperations(object):
     def test_upsert_chunk(self, simple_file, base64_data):
         for x in range(len(simple_file.chunks)):
             chunk = files.create_chunk(simple_file.id, x, base64_data, upsert=True)
-            assert File.objects().get(id=simple_file.id).chunks[str(x)] == str(
+            assert db.query_unique(File, id=simple_file.id).chunks[str(x)] == str(
                 chunk.chunk_id
             )
 
@@ -156,10 +158,10 @@ class TestFileOperations(object):
             command="something_cool",
         )
 
-        request.save()
+        request = db.create(request)
 
         yield request
-        request.delete()
+        db.delete(request)
 
     @pytest.fixture
     def simple_job(self):
@@ -184,10 +186,10 @@ class TestFileOperations(object):
             name="my_simple_job",
         )
 
-        job.save()
+        job = db.create(job)
 
         yield job
-        job.delete()
+        db.delete(job)
 
     def test_set_owner(self, simple_file):
         # Test setting the owner

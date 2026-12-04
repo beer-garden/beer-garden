@@ -7,20 +7,32 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from box import Box
 from brewtils.errors import ModelValidationError, RequestStatusTransitionError
-from brewtils.models import Choices, Command, Event, Events
-from brewtils.models import Garden as BrewtilsGarden
-from brewtils.models import Instance, Parameter
-from brewtils.models import Request as BrewtilsRequest
-from brewtils.models import System
+from brewtils.models import (
+    Choices,
+    Command,
+    Event,
+    Events,
+    Garden,
+    Instance,
+    Parameter,
+    Request,
+    System,
+)
 from bson import ObjectId
 from mock import Mock, call, patch
-from mongoengine.connection import get_db
 
 import beer_garden
 import beer_garden.config
 import beer_garden.requests
-from beer_garden.db.mongo.api import gridfs_exists, to_brewtils
-from beer_garden.db.mongo.models import Garden, Request
+from beer_garden.db.mongo.api import (
+    count,
+    create,
+    delete,
+    get_db,
+    gridfs_exists,
+    query_unique,
+    to_brewtils,
+)
 from beer_garden.garden import create_garden
 from beer_garden.gridfs import create_raw_file, delete_gridfs_raw_file, read_raw_file
 from beer_garden.requests import (
@@ -37,17 +49,9 @@ from beer_garden.requests import (
 from beer_garden.systems import create_system
 
 
-@pytest.fixture(autouse=True)
-def drop():
-    yield
-    Garden.drop_collection()
-
-
 @pytest.fixture
 def localgarden():
-    yield create_garden(
-        BrewtilsGarden(name="parent", connection_type="LOCAL", systems=[])
-    )
+    yield create_garden(Garden(name="parent", connection_type="LOCAL", systems=[]))
 
 
 @pytest.fixture
@@ -87,10 +91,10 @@ def child_garden_request():
         source_garden="parent",
         target_garden="child",
     )
-    request.save()
+    request = create(request)
 
     yield request
-    request.delete()
+    delete(request)
 
 
 def make_param(**kwargs):
@@ -123,7 +127,7 @@ def make_request(**kwargs):
         "parameters": {},
     }
     defaults.update(**kwargs)
-    return Mock(spec=BrewtilsRequest, **defaults)
+    return Mock(spec=Request, **defaults)
 
 
 def _process_mock(monkeypatch, return_value=""):
@@ -189,7 +193,7 @@ class TestGetAndValidateCommandForSystem(object):
     def test_no_request_command(self, validator):
         with pytest.raises(ModelValidationError):
             validator.get_and_validate_command_for_system(
-                BrewtilsRequest(system="foo", parameters={}), Mock()
+                Request(system="foo", parameters={}), Mock()
             )
 
     def test_system_lookup(
@@ -225,12 +229,12 @@ class TestGetAndValidateParameters(object):
         assert params == bg_request.parameters
 
     def test_empty(self, validator):
-        req = BrewtilsRequest(system="foo", command="command1")
+        req = Request(system="foo", command="command1")
         command = Command(parameters=[])
         assert validator.get_and_validate_parameters(req, command) == {}
 
     def test_command_lookup(self, monkeypatch, validator):
-        request = BrewtilsRequest(parameters={})
+        request = Request(parameters={})
         lookup_mock = Mock(return_value=Mock(parameters=[]))
         monkeypatch.setattr(
             validator, "get_and_validate_command_for_system", lookup_mock
@@ -263,7 +267,7 @@ class TestGetAndValidateParameters(object):
         assert params["message"] == "foo"
 
     def test_missing_nested_parameters(self, validator):
-        req = BrewtilsRequest(system="foo", command="command1", parameters={"key1": {}})
+        req = Request(system="foo", command="command1", parameters={"key1": {}})
         nested_parameter = Mock(key="foo", multi=False, type="String", optional=False)
         command_parameter = Mock(
             key="key1", multi=False, type="Dictionary", parameters=[nested_parameter]
@@ -277,9 +281,7 @@ class TestGetAndValidateParameters(object):
     def test_extract_parameter_non_multi_calls_no_default(
         self, validate_mock, validator
     ):
-        req = BrewtilsRequest(
-            system="foo", command="command1", parameters={"key1": "value1"}
-        )
+        req = Request(system="foo", command="command1", parameters={"key1": "value1"})
         command_parameter = Mock(key="key1", multi=False)
         command = Mock(parameters=[command_parameter])
         validate_mock.side_effect = lambda w, x, y, z, choice_validation_enabled: w
@@ -293,7 +295,7 @@ class TestGetAndValidateParameters(object):
     def test_extract_parameter_non_multi_calls_with_default(
         self, validate_mock, validator
     ):
-        req = BrewtilsRequest(system="foo", command="command1", parameters={})
+        req = Request(system="foo", command="command1", parameters={})
         command_parameter = Mock(key="key1", multi=False, default="default_value")
         command = Mock(parameters=[command_parameter])
         validate_mock.side_effect = lambda w, x, y, z, choice_validation_enabled: w
@@ -307,9 +309,7 @@ class TestGetAndValidateParameters(object):
     def test_update_and_validate_parameter_extract_parameter_multi(
         self, validate_mock, validator
     ):
-        req = BrewtilsRequest(
-            system="foo", command="command1", parameters={"key1": [1, 2]}
-        )
+        req = Request(system="foo", command="command1", parameters={"key1": [1, 2]})
         command_parameter = Mock(key="key1", multi=True)
         command = Mock(parameters=[command_parameter])
         validate_mock.side_effect = lambda w, x, y, z, choice_validation_enabled: w
@@ -326,7 +326,7 @@ class TestGetAndValidateParameters(object):
     def test_update_and_validate_parameter_extract_parameter_multi_not_list(
         self, validator
     ):
-        req = BrewtilsRequest(
+        req = Request(
             system="foo", command="command1", parameters={"key1": "NOT A LIST"}
         )
         command_parameter = Mock(key="key1", multi=True)
@@ -338,7 +338,7 @@ class TestGetAndValidateParameters(object):
     def test_update_and_validate_parameter_extract_parameter_optional_no_default(
         self, validator
     ):
-        req = BrewtilsRequest(system="foo", command="command1", parameters={})
+        req = Request(system="foo", command="command1", parameters={})
         command_parameter = Parameter(
             key="key1", multi=False, optional=True, default=None
         )
@@ -350,7 +350,7 @@ class TestGetAndValidateParameters(object):
     def test_update_and_validate_parameter_extract_parameter_nullable_no_default(
         self, validator
     ):
-        req = BrewtilsRequest(system="foo", command="command1", parameters={})
+        req = Request(system="foo", command="command1", parameters={})
         command_parameter = Parameter(
             key="key1", multi=False, nullable=True, default=None, optional=True
         )
@@ -359,9 +359,7 @@ class TestGetAndValidateParameters(object):
         assert validated_parameters["key1"] is None
 
     def test_validate_parameter_based_on_type_null_not_nullable(self, validator):
-        req = BrewtilsRequest(
-            system="foo", command="command1", parameters={"key1": None}
-        )
+        req = Request(system="foo", command="command1", parameters={"key1": None})
         command_parameter = Mock(key="key1", multi=False, type="String", nullable=False)
         command = Mock(parameters=[command_parameter])
 
@@ -369,9 +367,7 @@ class TestGetAndValidateParameters(object):
             validator.get_and_validate_parameters(req, command)
 
     def test_validate_maximum_sequence(self, validator):
-        req = BrewtilsRequest(
-            system="foo", command="command1", parameters={"key1": "value"}
-        )
+        req = Request(system="foo", command="command1", parameters={"key1": "value"})
 
         command_parameter = Parameter(
             key="key1", multi=False, type="String", optional=False, maximum=10
@@ -388,7 +384,7 @@ class TestGetAndValidateParameters(object):
             validator.get_and_validate_parameters(req, command)
 
     def test_validate_maximum_non_sequence(self, validator):
-        req = BrewtilsRequest(system="foo", command="command1", parameters={"key1": 5})
+        req = Request(system="foo", command="command1", parameters={"key1": 5})
 
         command_parameter = Parameter(
             key="key1", multi=False, type="Integer", optional=False, maximum=10
@@ -405,9 +401,7 @@ class TestGetAndValidateParameters(object):
             validator.get_and_validate_parameters(req, command)
 
     def test_validate_minimum_sequence(self, validator):
-        req = BrewtilsRequest(
-            system="foo", command="command1", parameters={"key1": "value"}
-        )
+        req = Request(system="foo", command="command1", parameters={"key1": "value"})
 
         command_parameter = Parameter(
             key="key1", multi=False, type="String", optional=False, minimum=3
@@ -424,9 +418,7 @@ class TestGetAndValidateParameters(object):
             validator.get_and_validate_parameters(req, command)
 
     def test_accept_any_kwargs(self, validator):
-        req = BrewtilsRequest(
-            system="foo", command="command1", parameters={"key1": "value"}
-        )
+        req = Request(system="foo", command="command1", parameters={"key1": "value"})
 
         command = Command("test", parameters=[], allow_any_kwargs=True)
         validator.get_and_validate_parameters(req, command)
@@ -437,7 +429,7 @@ class TestGetAndValidateParameters(object):
             validator.get_and_validate_parameters(req, command)
 
     def test_validate_minimum_non_sequence(self, validator):
-        req = BrewtilsRequest(system="foo", command="command1", parameters={"key1": 5})
+        req = Request(system="foo", command="command1", parameters={"key1": 5})
 
         command_parameter = Parameter(
             key="key1", multi=False, type="Integer", optional=False, minimum=3
@@ -454,7 +446,7 @@ class TestGetAndValidateParameters(object):
             validator.get_and_validate_parameters(req, command)
 
     def test_validate_regex(self, validator):
-        req = BrewtilsRequest(
+        req = Request(
             system="foo", command="command1", parameters={"key1": "Hi World!"}
         )
 
@@ -473,9 +465,7 @@ class TestGetAndValidateParameters(object):
             validator.get_and_validate_parameters(req, command)
 
     def test_validate_regex_nullable(self, validator):
-        req = BrewtilsRequest(
-            system="foo", command="command1", parameters={"key1": None}
-        )
+        req = Request(system="foo", command="command1", parameters={"key1": None})
         command_parameter = Parameter(
             key="key1", multi=False, type="String", regex=r"^Hi.*", nullable=True
         )
@@ -483,9 +473,7 @@ class TestGetAndValidateParameters(object):
         validator.get_and_validate_parameters(req, command)
 
     def test_validate_minimum_nullable(self, validator):
-        req = BrewtilsRequest(
-            system="foo", command="command1", parameters={"key1": None}
-        )
+        req = Request(system="foo", command="command1", parameters={"key1": None})
         command_parameter = Parameter(
             key="key1",
             multi=False,
@@ -498,9 +486,7 @@ class TestGetAndValidateParameters(object):
         validator.get_and_validate_parameters(req, command)
 
     def test_validate_maximum_nullable(self, validator):
-        req = BrewtilsRequest(
-            system="foo", command="command1", parameters={"key1": None}
-        )
+        req = Request(system="foo", command="command1", parameters={"key1": None})
         command_parameter = Parameter(
             key="key1",
             multi=False,
@@ -784,17 +770,13 @@ class TestValidateChoices(object):
                 validator.get_and_validate_parameters(req, self.command)
 
     def test_validate_value_in_choices_no_choices(self, validator):
-        req = BrewtilsRequest(
-            system="foo", command="command1", parameters={"key1": "value"}
-        )
+        req = Request(system="foo", command="command1", parameters={"key1": "value"})
         command_parameter = Mock(key="key1", multi=False, type="String", choices=None)
         command = Mock(parameters=[command_parameter])
         validator.get_and_validate_parameters(req, command)
 
     def test_validate_value_value_in_choices_not_multi_valid_choice(self, validator):
-        req = BrewtilsRequest(
-            system="foo", command="command1", parameters={"key1": "value"}
-        )
+        req = Request(system="foo", command="command1", parameters={"key1": "value"})
         command_parameter = Mock(
             key="key1",
             multi=False,
@@ -805,9 +787,7 @@ class TestValidateChoices(object):
         validator.get_and_validate_parameters(req, command)
 
     def test_validate_value_in_choices_not_multi_invalid_choice(self, validator):
-        req = BrewtilsRequest(
-            system="foo", command="command1", parameters={"key1": "value"}
-        )
+        req = Request(system="foo", command="command1", parameters={"key1": "value"})
         command_parameter = Mock(
             key="key1",
             multi=False,
@@ -821,7 +801,7 @@ class TestValidateChoices(object):
             validator.get_and_validate_parameters(req, command)
 
     def test_validate_value_in_choices_multi_valid_choice(self, validator):
-        req = BrewtilsRequest(
+        req = Request(
             system="foo", command="command1", parameters={"key1": ["v1", "v2"]}
         )
         command_parameter = Mock(
@@ -834,7 +814,7 @@ class TestValidateChoices(object):
         validator.get_and_validate_parameters(req, command)
 
     def test_validate_value_in_choices_multi_invalid_choice(self, validator):
-        req = BrewtilsRequest(
+        req = Request(
             system="foo", command="command1", parameters={"key1": ["v1", "v2"]}
         )
         command_parameter = Mock(
@@ -850,7 +830,7 @@ class TestValidateChoices(object):
             validator.get_and_validate_parameters(req, command)
 
     def test_validate_value_in_choices_optional_none_allowed(self, validator):
-        req = BrewtilsRequest(system="foo", command="command1", parameters={})
+        req = Request(system="foo", command="command1", parameters={})
         command_parameter = Mock(
             key="key1",
             multi=False,
@@ -877,9 +857,7 @@ class TestValidateChoices(object):
 
         command = Mock(parameters=[command_parameter])
 
-        req = BrewtilsRequest(
-            system="foo", command="command1", parameters={"key1": "1"}
-        )
+        req = Request(system="foo", command="command1", parameters={"key1": "1"})
 
         with pytest.raises(ModelValidationError):
             validator.get_and_validate_parameters(req, command)
@@ -900,9 +878,7 @@ class TestValidateChoices(object):
         session_mock.get.return_value.text = response
         validator._session = session_mock
 
-        req = BrewtilsRequest(
-            system="foo", command="command1", parameters={"key1": "value"}
-        )
+        req = Request(system="foo", command="command1", parameters={"key1": "value"})
         command_parameter = Mock(
             key="key1",
             type="String",
@@ -921,7 +897,7 @@ class TestValidateChoices(object):
     def test_validate_command_choices_dict_value(self, monkeypatch, validator):
         process_mock = _process_mock(monkeypatch, return_value='["value"]')
 
-        request = BrewtilsRequest(
+        request = Request(
             system="foo",
             command="command1",
             parameters={"key1": "value"},
@@ -965,7 +941,7 @@ class TestValidateChoices(object):
     ):
         process_mock = _process_mock(monkeypatch, return_value='["value"]')
 
-        request = BrewtilsRequest(
+        request = Request(
             system="foo",
             command="command1",
             parameters={"key1": "value"},
@@ -1004,7 +980,7 @@ class TestValidateChoices(object):
     def test_validate_command_choices_bad_value_type(self, monkeypatch, validator):
         _process_mock(monkeypatch, return_value='["value"]')
 
-        request = BrewtilsRequest(
+        request = Request(
             system="foo",
             command="command1",
             parameters={"key1": "value"},
@@ -1034,7 +1010,7 @@ class TestValidateChoices(object):
     ):
         process_mock = _process_mock(monkeypatch, return_value='["value"]')
 
-        request = BrewtilsRequest(
+        request = Request(
             system="foo",
             command="command1",
             parameters={"key1": "value"},
@@ -1065,7 +1041,7 @@ class TestValidateChoices(object):
     ):
         process_mock = _process_mock(monkeypatch, return_value='[{"value": "value"}]')
 
-        request = BrewtilsRequest(
+        request = Request(
             system="foo",
             command="command1",
             parameters={"key1": "value"},
@@ -1094,7 +1070,7 @@ class TestValidateChoices(object):
     def test_validate_command_choices_bad_parameter(self, monkeypatch, validator):
         _process_mock(monkeypatch, return_value='{"value": "value"}')
 
-        request = BrewtilsRequest(
+        request = Request(
             system="foo",
             command="command1",
             parameters={"key1": "value"},
@@ -1118,7 +1094,7 @@ class TestValidateChoices(object):
     def test_validate_command_choices_empty_list_output(self, monkeypatch, validator):
         _process_mock(monkeypatch, return_value="[]")
 
-        request = BrewtilsRequest(
+        request = Request(
             system="foo",
             command="command1",
             parameters={"key1": "value"},
@@ -1142,7 +1118,7 @@ class TestValidateChoices(object):
     def test_validate_command_choices_bad_output_type(self, monkeypatch, validator):
         _process_mock(monkeypatch, return_value='{"value": "value"}')
 
-        request = BrewtilsRequest(
+        request = Request(
             system="foo",
             command="command1",
             parameters={"key1": "value"},
@@ -1205,7 +1181,7 @@ class TestHandleEvent:
 
         beer_garden.requests.handle_event(request_event)
 
-        updated_request = Request.objects.get(id=child_garden_request.id)
+        updated_request = query_unique(Request, id=child_garden_request.id)
 
         # Updated_request contains all metadata from child_garden_request and event.payload
         assert all(
@@ -1230,8 +1206,6 @@ class TestLatestRequest(object):
             )
         )
 
-        beer_garden.db.mongo.models.System.drop_collection()
-
     @pytest.fixture
     def system_v2(self):
         yield create_system(
@@ -1243,8 +1217,6 @@ class TestLatestRequest(object):
                 commands=[Command(name="original")],
             )
         )
-
-        beer_garden.db.mongo.models.System.drop_collection()
 
     def test_v1_request(self, system_v1):
         latest_request = determine_latest_system_version(
@@ -1326,11 +1298,6 @@ class TestLatestRequest(object):
 
 class TestCancelRequest(object):
 
-    @pytest.fixture(autouse=True)
-    def drop(self):
-        yield
-        Request.drop_collection()
-
     def active_child_request(self, parent_request):
         request = Request(
             namespace="parent",
@@ -1343,7 +1310,8 @@ class TestCancelRequest(object):
             parent_id=str(parent_request.id),
             has_parent=True,
         )
-        request.save()
+
+        request = create(request)
 
         return request
 
@@ -1359,7 +1327,7 @@ class TestCancelRequest(object):
             parent_id=str(parent_request.id),
             has_parent=True,
         )
-        request.save()
+        request = create(request)
 
         return request
 
@@ -1373,7 +1341,7 @@ class TestCancelRequest(object):
             parameters={},
             status="CANCELED",
         )
-        request.save()
+        request = create(request)
 
         self.active_child_request(request)
         self.inactive_child_request(request)
@@ -1393,11 +1361,6 @@ class TestCancelRequest(object):
 
 class TestRebroadcastRequest(object):
 
-    @pytest.fixture(autouse=True)
-    def drop(self):
-        yield
-        Request.drop_collection()
-
     @pytest.fixture
     def test_request(self):
         request = Request(
@@ -1409,7 +1372,7 @@ class TestRebroadcastRequest(object):
             parameters={},
             status="SUCCESS",
         )
-        request.save()
+        request = create(request)
 
         yield request
 
@@ -1428,19 +1391,13 @@ class TestRebroadcastRequest(object):
 
 class TestCreateRequest(object):
 
-    @pytest.fixture(autouse=True)
-    def drop(self):
-        yield
-        Request.drop_collection()
-
     @pytest.fixture
     def local_system(self, bg_system):
         yield create_system(bg_system)
-        beer_garden.db.mongo.models.System.drop_collection()
 
     def test_create_request(self, local_system):
 
-        request = BrewtilsRequest(
+        request = Request(
             namespace=local_system.namespace,
             system=local_system.name,
             system_version=local_system.version,
@@ -1456,7 +1413,7 @@ class TestCreateRequest(object):
 
     def test_create_request_with_parent(self, local_system):
 
-        parent_request = BrewtilsRequest(
+        parent_request = Request(
             namespace=local_system.namespace,
             system=local_system.name,
             system_version=local_system.version,
@@ -1469,7 +1426,7 @@ class TestCreateRequest(object):
 
         parent_request = create_request(parent_request)
 
-        child_request = BrewtilsRequest(
+        child_request = Request(
             namespace=local_system.namespace,
             system=local_system.name,
             system_version=local_system.version,
@@ -1489,7 +1446,7 @@ class TestCreateRequest(object):
 
     def test_create_request_with_temp_parent(self, local_system):
 
-        parent_request = BrewtilsRequest(
+        parent_request = Request(
             namespace=local_system.namespace,
             system=local_system.name,
             system_version=local_system.version,
@@ -1502,7 +1459,7 @@ class TestCreateRequest(object):
 
         parent_request = create_request(parent_request)
 
-        child_request = BrewtilsRequest(
+        child_request = Request(
             namespace=local_system.namespace,
             system=local_system.name,
             system_version=local_system.version,
@@ -1526,7 +1483,6 @@ class TestSaveRequest(object):
     @pytest.fixture(autouse=True)
     def drop(self):
         yield
-        Request.drop_collection()
         beer_garden.config._CONFIG = {}
 
     @pytest.fixture()
@@ -1546,7 +1502,7 @@ class TestSaveRequest(object):
     @pytest.fixture()
     def request_model(self):
 
-        return BrewtilsRequest(
+        return Request(
             namespace="parent",
             system="testsystem",
             system_version="1.0.0",
@@ -1743,7 +1699,6 @@ class TestDeleteRequest(object):
     @pytest.fixture(autouse=True)
     def drop(self):
         yield
-        Request.drop_collection()
         beer_garden.config._CONFIG = {}
 
     @pytest.fixture()
@@ -1763,7 +1718,7 @@ class TestDeleteRequest(object):
     @pytest.fixture()
     def request_model(self):
 
-        return BrewtilsRequest(
+        return Request(
             namespace="parent",
             system="testsystem",
             system_version="1.0.0",
@@ -1783,11 +1738,11 @@ class TestDeleteRequest(object):
 
         request_model = save_request(request_model)
 
-        assert len(Request.objects.filter(id=request_model.id)) == 1
+        assert count(Request, id=request_model.id) == 1
 
         delete_request(request=request_model)
 
-        assert len(Request.objects.filter(id=request_model.id)) == 0
+        assert count(Request, id=request_model.id) == 0
 
     def test_delete_with_child(self, request_model):
 
@@ -1800,13 +1755,13 @@ class TestDeleteRequest(object):
 
         child = save_request(child)
 
-        assert len(Request.objects.filter(id=parent.id)) == 1
-        assert len(Request.objects.filter(id=child.id)) == 1
+        assert count(Request, id=parent.id) == 1
+        assert count(Request, id=child.id) == 1
 
         delete_request(request=parent)
 
-        assert len(Request.objects.filter(id=parent.id)) == 0
-        assert len(Request.objects.filter(id=child.id)) == 0
+        assert count(Request, id=parent.id) == 0
+        assert count(Request, id=child.id) == 0
 
     def test_delete_with_running_child(self, request_model):
 
@@ -1820,16 +1775,17 @@ class TestDeleteRequest(object):
 
         child = save_request(child)
 
-        assert len(Request.objects.filter(id=parent.id)) == 1
-        assert len(Request.objects.filter(id=child.id)) == 1
+        assert count(Request, id=parent.id) == 1
+        assert count(Request, id=child.id) == 1
 
         delete_request(request=parent)
 
-        assert len(Request.objects.filter(id=parent.id)) == 0
-        assert len(Request.objects.filter(id=child.id)) == 1
+        assert count(Request, id=parent.id) == 0
+        assert count(Request, id=child.id) == 1
 
-        assert Request.objects.get(id=child.id).parent_id is None
-        assert not Request.objects.get(id=child.id).has_parent
+        db_child = query_unique(Request, id=child.id)
+        assert db_child.parent_id is None
+        assert not db_child.has_parent
 
     def test_delete_cascade_deletes_raw_file(self, request_model, raw_file):
         request_model.status = "CREATED"

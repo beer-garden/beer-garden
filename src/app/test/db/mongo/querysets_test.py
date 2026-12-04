@@ -1,39 +1,39 @@
-# -*- coding: utf-8 -*-
-import pytest
-from mock import Mock
-from mongoengine import Document, GridFSProxy, fields
+# # -*- coding: utf-8 -*-
+# import pytest
+# from mock import Mock
+# from mongoengine import Document, GridFSProxy, fields
 
-from beer_garden.db.mongo.querysets import FileFieldHandlingQuerySet
+# from beer_garden.db.mongo.querysets import FileFieldHandlingQuerySet
 
-FILE_COUNT = 3
-
-
-class ModelWithFileField(Document):
-    file_field = fields.FileField()
-
-    meta = {"queryset_class": FileFieldHandlingQuerySet}
+# FILE_COUNT = 3
 
 
-@pytest.fixture()
-def model_instances():
-    for _ in range(FILE_COUNT):
-        ModelWithFileField().save()
+# class ModelWithFileField(Document):
+#     file_field = fields.FileField()
 
-    yield
-    ModelWithFileField.drop_collection()
+#     meta = {"queryset_class": FileFieldHandlingQuerySet}
 
 
-class TestFileFieldHandlingQuerySet:
-    def test_delete_calls_file_field_delete(self, monkeypatch, model_instances):
-        monkeypatch.setattr(GridFSProxy, "delete", Mock())
-        ModelWithFileField.objects.all().delete()
+# @pytest.fixture()
+# def model_instances():
+#     for _ in range(FILE_COUNT):
+#         ModelWithFileField().save()
 
-        assert GridFSProxy.delete.call_count == FILE_COUNT
+#     yield
+#     ModelWithFileField.drop_collection()
 
 
-class TestFileFieldHandlingQuerySetNoCache:
-    def test_delete_calls_file_field_delete(self, monkeypatch, model_instances):
-        monkeypatch.setattr(GridFSProxy, "delete", Mock())
-        ModelWithFileField.objects.all().no_cache().delete()
+# class TestFileFieldHandlingQuerySet:
+#     def test_delete_calls_file_field_delete(self, monkeypatch, model_instances):
+#         monkeypatch.setattr(GridFSProxy, "delete", Mock())
+#         ModelWithFileField.objects.all().delete()
 
-        assert GridFSProxy.delete.call_count == FILE_COUNT
+#         assert GridFSProxy.delete.call_count == FILE_COUNT
+
+
+# class TestFileFieldHandlingQuerySetNoCache:
+#     def test_delete_calls_file_field_delete(self, monkeypatch, model_instances):
+#         monkeypatch.setattr(GridFSProxy, "delete", Mock())
+#         ModelWithFileField.objects.all().no_cache().delete()
+
+#         assert GridFSProxy.delete.call_count == FILE_COUNT

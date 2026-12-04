@@ -6,12 +6,12 @@ import pytest
 from apscheduler.job import Job as APJob
 from apscheduler.schedulers.base import BaseScheduler as APBaseScheduler
 from apscheduler.triggers.date import DateTrigger as APDateTrigger
+from brewtils.models import DateTrigger, Job, RequestTemplate
 from brewtils.test.comparable import assert_request_template_equal
 from mock import Mock, patch
 
+from beer_garden.db.mongo.api import create
 from beer_garden.db.mongo.jobstore import construct_job, localize_datetime
-from beer_garden.db.mongo.models import DateTrigger as MongoDateTrigger
-from beer_garden.db.mongo.models import Job, RequestTemplate
 
 
 @pytest.fixture
@@ -41,7 +41,7 @@ def mongo_date_trigger(date_trigger_dict, ts_dt):
     """A date trigger as a model."""
     dict_copy = copy.deepcopy(date_trigger_dict)
     dict_copy["run_date"] = ts_dt
-    return MongoDateTrigger(**dict_copy)
+    return DateTrigger(**dict_copy)
 
 
 @pytest.fixture
@@ -83,49 +83,46 @@ class TestConstructJob(object):
 
 
 class TestJobStore(object):
-    @pytest.fixture(autouse=True)
-    def drop_systems(self, mongo_conn):
-        Job.drop_collection()
 
     def test_lookup_nonexistent_job(self, jobstore, bad_id):
         assert jobstore.lookup_job(bad_id) is None
 
     def test_lookup_job(self, jobstore, mongo_job):
-        mongo_job.save()
+        create(mongo_job)
         assert jobstore.lookup_job(str(mongo_job.id)) is not None
 
     def test_get_all_jobs(self, jobstore, mongo_job):
         assert len(jobstore.get_all_jobs()) == 0
-        mongo_job.save()
+        create(mongo_job)
         assert len(jobstore.get_all_jobs()) == 1
 
     def test_get_due_jobs(self, jobstore, ts_dt, mongo_job):
         now = localize_datetime(ts_dt)
         assert jobstore.get_due_jobs(now) == []
 
-        mongo_job.save()
+        create(mongo_job)
         assert len(jobstore.get_due_jobs(now)) == 1
 
     def test_get_due_jobs_invalid_job(self, jobstore, mongo_job):
-        mongo_job.save()
+        create(mongo_job)
         with patch("beer_garden.db.mongo.jobstore.construct_job") as convert_mock:
             convert_mock.side_effect = ValueError
             assert len(jobstore.get_all_jobs()) == 0
 
     def test_add_job(self, jobstore, ap_job, mongo_job):
-        mongo_job.save()
+        create(mongo_job)
         jobstore.add_job(ap_job)
         assert len(jobstore.get_all_jobs()) == 1
 
     def test_remove_job(self, jobstore, mongo_job):
-        mongo_job.save()
+        create(mongo_job)
         jobstore.remove_job(mongo_job.id)
         assert jobstore.lookup_job(mongo_job.id) is None
 
     def test_get_next_run_time(self, jobstore, mongo_job):
         assert jobstore.get_next_run_time() is None
 
-        mongo_job.save()
+        create(mongo_job)
         assert jobstore.get_next_run_time() == localize_datetime(
             mongo_job.next_run_time
         )

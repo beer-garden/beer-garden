@@ -2,44 +2,54 @@
 import json
 
 import pytest
-from brewtils.models import Role, User
+from brewtils.models import Garden, Job, Role, System, User
 from brewtils.schema_parser import SchemaParser
 from bson import ObjectId
 from tornado.httpclient import HTTPError, HTTPRequest
 
 from beer_garden.api.http.authentication import issue_token_pair
-from beer_garden.db.mongo.api import MongoParser, from_brewtils
-from beer_garden.db.mongo.models import Garden, Job, System
+from beer_garden.db.mongo.api import (
+    MongoParser,
+    count,
+    create,
+    delete,
+    from_brewtils,
+    query_unique,
+)
 from beer_garden.role import create_role, delete_role
 from beer_garden.user import create_user, delete_user
 
 
 @pytest.fixture(autouse=True)
 def garden(system_permitted, system_not_permitted):
-    garden = Garden(
-        name="permitted",
-        connection_type="LOCAL",
-        systems=[system_permitted, system_not_permitted],
-    ).save()
+    garden = create(
+        Garden(
+            name="permitted",
+            connection_type="LOCAL",
+            systems=[system_permitted, system_not_permitted],
+        )
+    )
 
     yield garden
-    garden.delete()
+    delete(garden)
 
 
 @pytest.fixture
 def system_permitted():
-    system = System(name="permitted", version="1.0.0", namespace="permitted").save()
+    system = create(System(name="permitted", version="1.0.0", namespace="permitted"))
 
     yield system
-    system.delete()
+    delete(system)
 
 
 @pytest.fixture
 def system_not_permitted():
-    system = System(name="not_permitted", version="1.0.0", namespace="permitted").save()
+    system = create(
+        System(name="not_permitted", version="1.0.0", namespace="permitted")
+    )
 
     yield system
-    system.delete()
+    delete(system)
 
 
 @pytest.fixture
@@ -73,10 +83,10 @@ def job_permitted(bg_job, system_permitted):
     bg_job.id = None
     bg_job.request_template.namespace = system_permitted.namespace
     bg_job.request_template.system = system_permitted.name
-    job = from_brewtils(bg_job).save()
+    job = create(bg_job)
 
     yield job
-    job.delete()
+    delete(job)
 
 
 @pytest.fixture
@@ -84,25 +94,19 @@ def job_not_permitted(bg_job, system_not_permitted):
     bg_job.id = None
     bg_job.request_template.namespace = system_not_permitted.namespace
     bg_job.request_template.system = system_not_permitted.name
-    job = from_brewtils(bg_job).save()
+    job = create(bg_job)
 
     yield job
-    job.delete()
+    delete(job)
 
 
 @pytest.fixture
 def interval_job(bg_interval_job):
     bg_interval_job.id = None
-    job = from_brewtils(bg_interval_job).save()
+    job = create(bg_interval_job)
 
     yield job
-    job.delete()
-
-
-@pytest.fixture(autouse=True)
-def drop_jobs():
-    yield
-    Job.drop_collection()
+    delete(job)
 
 
 class TestJobAPI:
@@ -163,7 +167,7 @@ class TestJobAPI:
         response = yield http_client.fetch(request)
 
         assert response.code == 200
-        assert Job.objects.get(id=job_not_permitted.id).status == "PAUSED"
+        assert query_unique(Job, id=job_not_permitted.id).status == "PAUSED"
 
     @pytest.mark.gen_test
     def test_auth_enabled_allows_patch_for_permitted_job(
@@ -187,7 +191,7 @@ class TestJobAPI:
         response = yield http_client.fetch(request)
 
         assert response.code == 200
-        assert Job.objects.get(id=job_permitted.id).status == "PAUSED"
+        assert query_unique(Job, id=job_permitted.id).status == "PAUSED"
 
     @pytest.mark.gen_test
     def test_auth_enabled_rejects_patch_for_not_permitted_job(
@@ -212,7 +216,7 @@ class TestJobAPI:
             yield http_client.fetch(request)
 
         assert excinfo.value.code == 403
-        assert Job.objects.get(id=job_not_permitted.id).status == "RUNNING"
+        assert query_unique(Job, id=job_not_permitted.id).status == "RUNNING"
 
     @pytest.mark.gen_test
     def test_auth_disabled_allows_delete(
@@ -259,7 +263,7 @@ class TestJobAPI:
             yield http_client.fetch(request)
 
         assert excinfo.value.code == 403
-        assert len(Job.objects.filter(id=job_not_permitted.id)) == 1
+        assert count(Job, id=job_not_permitted.id) == 1
 
 
 class TestJobListAPI:
@@ -575,4 +579,4 @@ class TestJobImportAPI:
 
         assert response.code == 201
         assert len(response_body["ids"]) == 1
-        assert len(Job.objects.all()) == 1
+        assert count(Job) == 1

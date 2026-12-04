@@ -26,7 +26,6 @@ import brewtils.models
 from brewtils import EasyClient
 from brewtils.models import Connection as BrewtilsConnection
 from brewtils.models import Events, Garden, Operation, System
-from mongoengine import DoesNotExist
 from packaging.version import InvalidVersion, parse
 
 # from packaging.version import parse
@@ -52,6 +51,7 @@ import beer_garden.user
 from beer_garden.api.stomp.transport import Connection, consolidate_headers, process
 from beer_garden.errors import (
     ForwardException,
+    NotFoundException,
     RoutingRequestException,
     UnknownGardenException,
 )
@@ -92,6 +92,7 @@ instance_id_routes: Dict[str, str] = {}
 async_functions = {
     "INSTANCE_UPDATE": beer_garden.plugin.update_async,
     "INSTANCE_HEARTBEAT": beer_garden.plugin.heartbeat_async,
+    "REQUEST_READ_ALL": beer_garden.requests.async_get_requests,
 }
 
 # Fake async functions that need to be run in an executor when in an async context.
@@ -403,7 +404,7 @@ def invalid_source_check(operation: Operation):
             f"Garden {operation.source_garden_name} exists in database and "
             " not in memory routing table, loading into routing table"
         )
-    except DoesNotExist:
+    except NotFoundException:
 
         loaded_garden = beer_garden.garden.load_garden_file(
             Garden(name=operation.source_garden_name)
@@ -539,7 +540,7 @@ def forward(operation: Operation):
             target_garden = get_garden(
                 operation.target_garden_name, include_fields=["name"]
             )
-        except DoesNotExist:
+        except NotFoundException:
             raise UnknownGardenException(
                 f"Unknown child garden {operation.target_garden_name}"
             )
@@ -764,8 +765,10 @@ def handle_event(event):
         ):
             # To save memory, we need to remove children
             if event.payload_type == "Garden":
-                del event.payload.children
-                del event.payload.systems
+                if hasattr(event.payload, "children"):
+                    del event.payload.children
+                if hasattr(event.payload, "systems"):
+                    del event.payload.systems
 
             if event.name == Events.GARDEN_CONFIGURED.name:
                 if event.payload.name != config.get("garden.name") and (
@@ -928,7 +931,7 @@ def _determine_target(operation: Operation) -> str:
         try:
             if get_garden(operation.target_garden_name, include_fields=["name"]):
                 return operation.target_garden_name
-        except DoesNotExist:
+        except NotFoundException:
             pass
 
     target_garden = _target_from_type(operation)

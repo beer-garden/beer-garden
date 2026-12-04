@@ -2,17 +2,13 @@
 import json
 
 import pytest
-from brewtils.models import Command as BrewtilsCommand
-from brewtils.models import Instance as BrewtilsInstance
-from brewtils.models import Role
-from brewtils.models import System as BrewtilsSystem
-from brewtils.models import User
+from brewtils.models import Command, Garden, Instance, Role, System, User
 from tornado.httpclient import HTTPError, HTTPRequest
 
 import beer_garden.events
 import beer_garden.router
 from beer_garden.api.http.authentication import issue_token_pair
-from beer_garden.db.mongo.models import Command, Garden, System
+from beer_garden.db.mongo.api import count, create, delete, query_unique
 from beer_garden.role import create_role, delete_role
 from beer_garden.systems import create_system
 from beer_garden.user import create_user, delete_user
@@ -20,42 +16,48 @@ from beer_garden.user import create_user, delete_user
 
 @pytest.fixture(autouse=True)
 def garden(system_permitted, system_not_permitted):
-    garden = Garden(
-        name="somegarden",
-        connection_type="LOCAL",
-        systems=[system_permitted, system_not_permitted],
-    ).save()
+    garden = create(
+        Garden(
+            name="somegarden",
+            connection_type="LOCAL",
+            systems=[system_permitted, system_not_permitted],
+        )
+    )
 
     yield garden
-    garden.delete()
+    delete(garden)
 
 
 @pytest.fixture(autouse=True)
 def system_permitted():
-    system = System(
-        name="permitted_system",
-        version="0.0.1",
-        namespace="somegarden",
-        commands=[Command(name="icandoit")],
-        garden_name="somegarden",
-    ).save()
+    system = create(
+        System(
+            name="permitted_system",
+            version="0.0.1",
+            namespace="somegarden",
+            commands=[Command(name="icandoit")],
+            garden_name="somegarden",
+        )
+    )
 
     yield system
-    system.delete()
+    delete(system)
 
 
 @pytest.fixture(autouse=True)
 def system_not_permitted():
-    system = System(
-        name="not_permitted_system",
-        version="0.0.1",
-        namespace="somegarden",
-        commands=[Command(name="notallowed")],
-        garden_name="somegarden",
-    ).save()
+    system = create(
+        System(
+            name="not_permitted_system",
+            version="0.0.1",
+            namespace="somegarden",
+            commands=[Command(name="notallowed")],
+            garden_name="somegarden",
+        )
+    )
 
     yield system
-    system.delete()
+    delete(system)
 
 
 @pytest.fixture
@@ -102,12 +104,6 @@ def system_global_admin_role():
 
 
 @pytest.fixture
-def system_cleanup():
-    yield
-    System.drop_collection()
-
-
-@pytest.fixture
 def user(system_admin_role):
     user = create_user(User(username="testuser", local_roles=[system_admin_role]))
     yield user
@@ -146,13 +142,13 @@ def common_mocks(monkeypatch, system_permitted):
 
 @pytest.fixture
 def brewtils_system_with_instance():
-    return BrewtilsSystem(
+    return System(
         name="system_with_instance",
         version="0.0.1",
         namespace="doesntmatter",
-        commands=[BrewtilsCommand(name="notallowed")],
+        commands=[Command(name="notallowed")],
         instances=[
-            BrewtilsInstance(
+            Instance(
                 name="instance1",
                 queue_type="rabbit",
                 queue_info={"supersecret": "shhh"},
@@ -165,11 +161,10 @@ def brewtils_system_with_instance():
 
 @pytest.fixture
 def system_with_instance(brewtils_system_with_instance):
-    brewtils_system = create_system(brewtils_system_with_instance)
-    system = System.objects.get(id=brewtils_system.id)
+    system = create_system(brewtils_system_with_instance)
 
     yield system
-    system.delete()
+    delete(system)
 
 
 @pytest.fixture
@@ -258,7 +253,7 @@ class TestSystemAPI:
         response = yield http_client.fetch(request)
 
         assert response.code == 204
-        assert len(System.objects.filter(id=system_permitted.id)) == 0
+        assert count(System, id=system_permitted.id) == 0
 
     @pytest.mark.gen_test
     def test_auth_enabled_rejects_delete_for_not_permitted_system(
@@ -277,7 +272,7 @@ class TestSystemAPI:
             yield http_client.fetch(request)
 
         assert excinfo.value.code == 403
-        assert len(System.objects.filter(id=system_not_permitted.id)) == 1
+        assert count(System, id=system_not_permitted.id) == 1
 
     @pytest.mark.gen_test
     def test_auth_enabled_allows_patch_for_permitted_system(
@@ -304,7 +299,8 @@ class TestSystemAPI:
 
         assert response.code == 200
         assert (
-            System.objects.get(id=system_permitted.id).description == "new description"
+            query_unique(System, id=system_permitted.id).description
+            == "new description"
         )
 
     @pytest.mark.gen_test
@@ -333,7 +329,7 @@ class TestSystemAPI:
 
         assert excinfo.value.code == 403
         assert (
-            System.objects.get(id=system_not_permitted.id).description
+            query_unique(System, id=system_not_permitted.id).description
             == system_not_permitted.description
         )
 
@@ -436,7 +432,7 @@ class TestSystemListAPI:
         response = yield http_client.fetch(request)
 
         assert response.code == 201
-        assert len(System.objects.filter(name="newsystem", namespace=garden.name)) == 1
+        assert count(System, name="newsystem", namespace=garden.name) == 1
 
     @pytest.mark.gen_test
     def test_auth_enabled_rejects_post_for_not_permitted_system(
@@ -449,7 +445,7 @@ class TestSystemListAPI:
     ):
         url = f"{base_url}/api/v1/systems"
         headers = {"Authorization": f"Bearer {access_token}"}
-        system_count_before = len(System.objects.all())
+        system_count_before = count(System)
 
         post_body = {
             "version": "1.0.0",
@@ -469,7 +465,7 @@ class TestSystemListAPI:
             yield http_client.fetch(request)
 
         assert excinfo.value.code == 403
-        assert len(System.objects.all()) == system_count_before
+        assert count(System) == system_count_before
 
     @pytest.mark.gen_test
     def test_get_does_not_include_queue_info(self, http_client, base_url, systems_mock):

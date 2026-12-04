@@ -15,7 +15,7 @@ from beer_garden.authorization import ModelFilter
 from beer_garden.errors import ExpiredTokenException, InvalidTokenException
 
 if TYPE_CHECKING:
-    from beer_garden.db.mongo.models import User
+    from brewtils.models import User
 
 logger = logging.getLogger(__name__)
 

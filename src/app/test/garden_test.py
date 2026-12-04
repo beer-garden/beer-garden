@@ -5,16 +5,13 @@ from pathlib import Path
 
 import pytest
 from brewtils.models import Connection as BrewtilsConnection
-from brewtils.models import Event, Events
-from brewtils.models import Garden as BrewtilsGarden
-from brewtils.models import StatusHistory
-from brewtils.models import System as BrewtilsSystem
+from brewtils.models import Event, Events, Garden, StatusHistory, System
 from mock import Mock
-from mongoengine import DoesNotExist
 
 import beer_garden
 from beer_garden import config
-from beer_garden.db.mongo.models import Garden, System
+from beer_garden.db.mongo.api import count
+from beer_garden.errors import NotFoundException
 from beer_garden.garden import (
     check_garden_receiving_heartbeat,
     create_garden,
@@ -31,24 +28,17 @@ from beer_garden.garden import (
 from beer_garden.systems import create_system
 
 
-@pytest.fixture(autouse=True)
-def drop():
-    yield
-    Garden.drop_collection()
-    System.drop_collection()
-
-
 @pytest.fixture
 def localgarden():
     garden = create_garden(
-        BrewtilsGarden(
+        Garden(
             name="localgarden",
             connection_type="LOCAL",
             version=beer_garden.__version__,
         )
     )
     create_system(
-        BrewtilsSystem(
+        System(
             name="localsystem",
             version="1.2.3",
             namespace="localgarden",
@@ -62,11 +52,11 @@ def localgarden():
 @pytest.fixture
 def remotegarden():
     yield create_garden(
-        BrewtilsGarden(
+        Garden(
             name="remotegarden",
             connection_type="REMOTE",
             systems=[
-                BrewtilsSystem(
+                System(
                     name="remotesystem",
                     version="1.2.3",
                     namespace="remotegarden",
@@ -88,12 +78,12 @@ class TestGarden:
         """get_garden should allow for retrieval by name"""
         garden = get_garden(localgarden.name)
 
-        assert type(garden) is BrewtilsGarden
+        assert type(garden) is Garden
         assert garden.name == localgarden.name
 
     def test_get_garden_raises_exception_when_not_found(self):
-        """get_garden should raise DoesNotExist if no garden is found"""
-        with pytest.raises(DoesNotExist):
+        """get_garden should raise NotFoundException if no garden is found"""
+        with pytest.raises(NotFoundException):
             get_garden("notagarden")
 
     def test_get_gardens_includes_localgarden(self, localgarden, remotegarden):
@@ -114,7 +104,7 @@ class TestGarden:
         """local_garden returns a brewtils Garden"""
         garden = local_garden()
 
-        assert type(garden) is BrewtilsGarden
+        assert type(garden) is Garden
 
     def test_local_garden_returns_all_systems(self, localgarden, remotegarden):
         """local_garden returns all systems (those of the local garden and its children)
@@ -135,11 +125,11 @@ class TestGarden:
         remove_garden(remotegarden.name)
 
         # using len() instead of the QuerySet count() to silence pymongo warnings
-        assert len(Garden.objects.filter(name=remotegarden.name)) == 0
-        assert len(System.objects.filter(namespace=remotegarden.name)) == 0
+        assert count(Garden, name=remotegarden.name) == 0
+        assert count(System, namespace=remotegarden.name) == 0
 
         # confirm that systems of other gardens remain intact
-        assert len(System.objects.filter(namespace=localgarden.name)) == 1
+        assert count(System, namespace=localgarden.name) == 1
 
     def test_create_garden_default_config(self, bg_garden):
         """create_garden set publishing connections to Missing Configuration when missing"""
@@ -513,7 +503,7 @@ stomp:
         bg_garden.systems = []
 
         bg_garden.children = [
-            BrewtilsGarden(
+            Garden(
                 name="child",
                 connection_type="REMOTE",
                 has_parent=True,
@@ -747,14 +737,14 @@ stomp:
 
     def test_handle_event_child_delete_garden(self):
         grand_parent = create_garden(
-            BrewtilsGarden(
+            Garden(
                 name="grand",
                 connection_type="LOCAL",
             )
         )
 
         parent = create_garden(
-            BrewtilsGarden(
+            Garden(
                 name="parent",
                 connection_type="REMOTE",
                 has_parent=True,
@@ -763,7 +753,7 @@ stomp:
         )
 
         child = create_garden(
-            BrewtilsGarden(
+            Garden(
                 name="child",
                 connection_type="REMOTE",
                 has_parent=True,
@@ -775,19 +765,19 @@ stomp:
 
         handle_event(event)
 
-        with pytest.raises(DoesNotExist):
+        with pytest.raises(NotFoundException):
             get_garden(child.name)
 
     def test_get_local_garden(self, localgarden):
         """get_garden should return the correct garden when multiple gardens exist"""
 
-        two_hop_1 = BrewtilsGarden(
+        two_hop_1 = Garden(
             name="two_hop_1",
             connection_type="REMOTE",
             has_parent=True,
             parent="one_hop_1",
             systems=[
-                BrewtilsSystem(
+                System(
                     name="remotesystem",
                     version="1.2.3",
                     namespace="two_hop_1",
@@ -796,11 +786,11 @@ stomp:
             ],
         )
 
-        one_hop_1 = BrewtilsGarden(
+        one_hop_1 = Garden(
             name="one_hop_1",
             connection_type="REMOTE",
             systems=[
-                BrewtilsSystem(
+                System(
                     name="remotesystem",
                     version="1.2.3",
                     namespace="one_hop_1",
@@ -810,13 +800,13 @@ stomp:
             children=[two_hop_1],
         )
 
-        two_hop_2 = BrewtilsGarden(
+        two_hop_2 = Garden(
             name="two_hop_2",
             connection_type="REMOTE",
             has_parent=True,
             parent="one_hop_2",
             systems=[
-                BrewtilsSystem(
+                System(
                     name="remotesystem",
                     version="1.2.3",
                     namespace="two_hop_2",
@@ -825,11 +815,11 @@ stomp:
             ],
         )
 
-        one_hop_2 = BrewtilsGarden(
+        one_hop_2 = Garden(
             name="one_hop_2",
             connection_type="REMOTE",
             systems=[
-                BrewtilsSystem(
+                System(
                     name="remotesystem",
                     version="1.2.3",
                     namespace="one_hop_2",
@@ -839,13 +829,13 @@ stomp:
             children=[two_hop_2],
         )
 
-        two_hop_3 = BrewtilsGarden(
+        two_hop_3 = Garden(
             name="two_hop_3",
             connection_type="REMOTE",
             has_parent=True,
             parent="one_hop_3",
             systems=[
-                BrewtilsSystem(
+                System(
                     name="remotesystem",
                     version="1.2.3",
                     namespace="two_hop_3",
@@ -854,11 +844,11 @@ stomp:
             ],
         )
 
-        one_hop_3 = BrewtilsGarden(
+        one_hop_3 = Garden(
             name="one_hop_3",
             connection_type="REMOTE",
             systems=[
-                BrewtilsSystem(
+                System(
                     name="remotesystem",
                     version="1.2.3",
                     namespace="one_hop_3",

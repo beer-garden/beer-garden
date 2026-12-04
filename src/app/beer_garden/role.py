@@ -3,12 +3,11 @@ import os
 
 from brewtils.errors import ModelValidationError
 from brewtils.models import Event, Events, Permissions, Role
-from mongoengine import DoesNotExist
-from mongoengine.errors import FieldDoesNotExist
 from ruamel.yaml import YAML
 
 import beer_garden.db.api as db
 from beer_garden import config
+from beer_garden.errors import NotFoundException
 from beer_garden.events import publish_event
 
 logger = logging.getLogger(__name__)
@@ -150,7 +149,7 @@ def rescan():
             existing = get_role(role.name)
             if existing:
                 update_role(existing, **kwargs)
-        except DoesNotExist:
+        except NotFoundException:
             create_role(role)
 
         updated_roles.append(role.name)
@@ -164,14 +163,6 @@ def rescan():
 def ensure_roles():
     """Create roles if necessary"""
 
-    try:
-        get_roles()
-    except FieldDoesNotExist:
-        logger.error("Legacy Role Models found, clearing collections")
-        import beer_garden.db.mongo.models
-
-        beer_garden.db.mongo.models.Role.drop_collection()
-
     configure_superuser_role()
     configure_plugin_role()
     rescan()
@@ -181,7 +172,7 @@ def configure_superuser_role():
     """Creates or updates the superuser role as needed"""
     try:
         superuser = get_role(role_name="superuser")
-    except DoesNotExist:
+    except NotFoundException:
         logger.info("Creating superuser role with all permissions")
         superuser = Role(
             name="superuser",
@@ -196,7 +187,7 @@ def configure_plugin_role():
     """Creates or updates the plugin role as needed"""
     try:
         plugin_role = get_role(role_name="plugin")
-    except DoesNotExist:
+    except NotFoundException:
         logger.info("Creating plugin role with select permissions")
         plugin_role = Role(
             name="plugin",

@@ -4,6 +4,9 @@ from datetime import datetime, timedelta, timezone
 
 from brewtils.models import Replication
 
+from beer_garden.db.mongo.api import get_db
+from beer_garden.db.mongo.indexes import ensure_indexes
+from beer_garden.db.mongo.schema import Replication as ReplicationSchema
 from beer_garden.replication import (
     create_replication,
     get_replication_id,
@@ -24,6 +27,12 @@ class TestReplication(object):
         assert replication_id == os.environ["BG_REPLICATION_ID"]
 
     def test_replication_expiration(self):
+        ensure_indexes(ReplicationSchema)
+
+        indexes = get_db()[ReplicationSchema.collection].index_information()
+
+        assert "expires_at_index" in indexes
+
         create_replication(
             Replication(
                 replication_id="1111",
@@ -32,8 +41,8 @@ class TestReplication(object):
         )
 
         valid = False
-        # Could take up to 60 seconds for the TTL monitor to delete the expired replication
-        for _ in range(70):
+        # Could take a few seconds for the TTL monitor to delete the expired replication
+        for _ in range(10):
             if len(get_replications()) == 0:
                 valid = True
                 break

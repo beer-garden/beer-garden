@@ -28,7 +28,6 @@ from brewtils.models import (
     StatusInfo,
     System,
 )
-from mongoengine import DoesNotExist
 from packaging.version import InvalidVersion, parse
 from yapconf.exceptions import (
     YapconfItemNotFound,
@@ -538,7 +537,7 @@ def garden_add_system(system: System, garden_name: str) -> Garden:
     """
     try:
         garden = get_garden(garden_name)
-    except DoesNotExist:
+    except NotFoundException:
         raise PluginError(
             f"Garden '{garden_name}' does not exist, unable to map '{str(system)}"
         )
@@ -719,7 +718,7 @@ def upsert_garden(garden: Garden, skip_connections: bool = True) -> Garden:
     try:
         existing_garden = get_garden(garden.name)
 
-    except DoesNotExist:
+    except NotFoundException:
         existing_garden = None
 
     del garden.children
@@ -1273,7 +1272,7 @@ def handle_event(event):
                                 f"Unable to find {db_child.name} in Garden sync"
                             )
                             remove_garden(garden=db_child)
-                except DoesNotExist:
+                except NotFoundException:
                     pass
 
             upsert_garden(event.payload)

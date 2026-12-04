@@ -31,13 +31,13 @@ from brewtils.models import (
     Request,
 )
 from brewtils.schema_parser import SchemaParser
-from mongoengine import DoesNotExist, ValidationError
 
 import beer_garden
 import beer_garden.config as config
 import beer_garden.db.api as db
 import beer_garden.systems
 from beer_garden.db.mongo.jobstore import construct_trigger
+from beer_garden.errors import NotFoundException
 from beer_garden.events import publish_event
 from beer_garden.monitor import MonitorDirectory
 from beer_garden.requests import get_request
@@ -190,7 +190,7 @@ class MixedScheduler(object):
             try:
                 db_job = db.query_unique(Job, id=event.job_id)
                 db.modify(db_job, inc__skip_count=1)
-            except DoesNotExist:
+            except NotFoundException:
                 job, _ = scheduler._sync_scheduler._lookup_job(
                     jobstore_alias=event.jobstore, job_id=event.job_id
                 )
@@ -711,7 +711,7 @@ def create_jobs(jobs: List[Job]) -> dict:
             else:
                 created.append(create_job(job))
                 logger.info(f"Scheduler job created: {job}")
-        except (ModelValidationError, ValidationError) as exc:
+        except ModelValidationError as exc:
             rejected.append((job, str(exc)))
 
     return {"created": created, "updated": updated, "rejected": rejected}

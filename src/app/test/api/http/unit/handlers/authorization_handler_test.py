@@ -5,13 +5,14 @@ from datetime import datetime, timedelta, timezone
 import pytest
 import tornado.web
 from box import Box
+from brewtils.models import User
 from tornado.httpclient import HTTPError
 
 import beer_garden.api.http.authentication
 from beer_garden import config
 from beer_garden.api.http.authentication import issue_token_pair
 from beer_garden.api.http.handlers.v1.user import WhoAmIAPI
-from beer_garden.db.mongo.models import User
+from beer_garden.user import create_user
 
 # TODO: Load this from conftest using the actual _setup_application call
 application = tornado.web.Application(
@@ -63,10 +64,9 @@ def user_password():
 
 @pytest.fixture
 def user(user_password):
-    user = User(username="testuser").save()
+    user = create_user(User(username="testuser"))
 
     yield user
-    user.delete()
 
 
 @pytest.fixture
