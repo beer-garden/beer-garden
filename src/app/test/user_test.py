@@ -18,7 +18,6 @@ from brewtils.models import (
 )
 from brewtils.schema_parser import SchemaParser
 from mock import Mock
-from mongoengine import DoesNotExist
 
 import beer_garden
 import beer_garden.db.api as db
@@ -26,7 +25,11 @@ from beer_garden import config
 from beer_garden.db.mongo.models import Role as DB_Role
 from beer_garden.db.mongo.models import User as DB_User
 from beer_garden.db.mongo.models import UserToken as DB_UserToken
-from beer_garden.errors import ConfigurationError, InvalidPasswordException
+from beer_garden.errors import (
+    ConfigurationError,
+    InvalidPasswordException,
+    NotFoundException,
+)
 from beer_garden.role import create_role, delete_role, get_role
 from beer_garden.role import rescan as role_rescan
 from beer_garden.user import (
@@ -222,7 +225,7 @@ class TestUserToken:
     def test_delete_user_token(self, user_token):
         delete_token(user_token)
 
-        with pytest.raises(DoesNotExist):
+        with pytest.raises(NotFoundException):
             get_token(user_token.uuid)
 
     def test_has_token(self, user_token):
@@ -272,9 +275,9 @@ class TestUser:
 
     def test_delete_user(self, user, user_token):
         delete_user(user=user)
-        with pytest.raises(DoesNotExist):
+        with pytest.raises(NotFoundException):
             get_user(username=user.username)
-        with pytest.raises(DoesNotExist):
+        with pytest.raises(NotFoundException):
             get_token(user_token.uuid)
 
     def test_update_user(self, user, monkeypatch, roles_loaded):
@@ -727,7 +730,7 @@ class TestCleanUser:
 
         clean_user(user)
 
-        with pytest.raises(DoesNotExist):
+        with pytest.raises(NotFoundException):
             get_token(user_token.uuid)
 
     def test_append_roles(self, user):

@@ -215,6 +215,8 @@ def ensure_indexes(schema: MongoSchema):
                 else:
                     ordered_fields.append((field, ASCENDING))
 
+            if "expireAfterSeconds" in new_index and len(ordered_fields) > 1:
+                raise IndexOperationError("Expiration can only have one target field")
             schema_indexes.append(IndexModel(ordered_fields, **new_index))
 
     if len(schema_indexes) > 0:

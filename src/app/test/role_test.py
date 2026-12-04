@@ -5,11 +5,11 @@ import pytest
 from box import Box
 from brewtils.errors import ModelValidationError
 from brewtils.models import Role
-from mongoengine import DoesNotExist
 
 from beer_garden import config
 from beer_garden.db.mongo.models import Role as DB_Role
 from beer_garden.db.mongo.models import User as DB_User
+from beer_garden.errors import NotFoundException
 from beer_garden.role import (
     clean_role,
     configure_plugin_role,
@@ -124,7 +124,7 @@ class TestRole:
     def test_delete_role(self, role):
         delete_role(role)
 
-        with pytest.raises(DoesNotExist):
+        with pytest.raises(NotFoundException):
             get_role(role_id=role.id)
 
     def test_create_generated_roles(self):
@@ -145,13 +145,13 @@ class TestRole:
     def test_rescan_roles_missing_file(self, app_config_roles_file_missing):
         rescan()
 
-        with pytest.raises(DoesNotExist):
+        with pytest.raises(NotFoundException):
             get_role(role_name="garden_admin")
-        with pytest.raises(DoesNotExist):
+        with pytest.raises(NotFoundException):
             get_role(role_name="plugin_admin")
-        with pytest.raises(DoesNotExist):
+        with pytest.raises(NotFoundException):
             get_role(role_name="operator")
-        with pytest.raises(DoesNotExist):
+        with pytest.raises(NotFoundException):
             get_role(role_name="read_only")
 
     def test_rescan_roles_overwrite(self, app_config_roles_file):
@@ -178,7 +178,7 @@ class TestRole:
 
         rescan()
 
-        with pytest.raises(DoesNotExist):
+        with pytest.raises(NotFoundException):
             get_role(role_name="to_be_removed")
 
     def test_clean_role(self, role):

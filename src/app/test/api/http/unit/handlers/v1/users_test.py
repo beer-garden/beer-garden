@@ -3,12 +3,12 @@ import json
 
 import pytest
 from brewtils.models import Role, User
-from mongoengine.errors import DoesNotExist
 from tornado.httpclient import HTTPError
 
 from beer_garden.api.http.authentication import issue_token_pair
 from beer_garden.db.mongo.models import Role as DB_Role
 from beer_garden.db.mongo.models import User as DB_User
+from beer_garden.errors import NotFoundException
 from beer_garden.role import create_role
 from beer_garden.user import create_user, get_user, verify_password
 
@@ -190,7 +190,7 @@ class TestUserAPI:
         response = yield http_client.fetch(url, method="DELETE", headers=headers)
 
         assert response.code == 204
-        with pytest.raises(DoesNotExist):
+        with pytest.raises(NotFoundException):
             get_user(id=user.id)
 
     @pytest.mark.gen_test

@@ -10,11 +10,11 @@ from brewtils.models import Garden as BrewtilsGarden
 from brewtils.models import StatusHistory
 from brewtils.models import System as BrewtilsSystem
 from mock import Mock
-from mongoengine import DoesNotExist
 
 import beer_garden
 from beer_garden import config
 from beer_garden.db.mongo.models import Garden, System
+from beer_garden.errors import NotFoundException
 from beer_garden.garden import (
     check_garden_receiving_heartbeat,
     create_garden,
@@ -92,8 +92,8 @@ class TestGarden:
         assert garden.name == localgarden.name
 
     def test_get_garden_raises_exception_when_not_found(self):
-        """get_garden should raise DoesNotExist if no garden is found"""
-        with pytest.raises(DoesNotExist):
+        """get_garden should raise NotFoundException if no garden is found"""
+        with pytest.raises(NotFoundException):
             get_garden("notagarden")
 
     def test_get_gardens_includes_localgarden(self, localgarden, remotegarden):
@@ -775,7 +775,7 @@ stomp:
 
         handle_event(event)
 
-        with pytest.raises(DoesNotExist):
+        with pytest.raises(NotFoundException):
             get_garden(child.name)
 
     def test_get_local_garden(self, localgarden):

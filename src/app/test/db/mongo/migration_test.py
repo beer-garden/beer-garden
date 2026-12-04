@@ -5,10 +5,9 @@ from datetime import datetime
 import gridfs
 import pytest
 from bson.dbref import DBRef
-from mock import Mock, patch
-from mongoengine.connection import get_db
 
 from beer_garden import config
+from beer_garden.db.mongo.api import get_db
 from beer_garden.db.mongo.migration import (  # ensure_roles,; ensure_users,
     contains_fields,
     ensure_v3_29_model_migration,
@@ -27,8 +26,6 @@ def drop():
 
 class TestMigrationScript(object):
 
-    @patch("mongoengine.connect", Mock())
-    @patch("mongoengine.register_connection", Mock())
     def test_3_29_request_migration(self, request_dict):
 
         del request_dict["id"]
@@ -44,8 +41,6 @@ class TestMigrationScript(object):
         assert request["command_display_name"] == request["command"]
         request_collection.delete_one({})
 
-    @patch("mongoengine.connect", Mock())
-    @patch("mongoengine.register_connection", Mock())
     def test_3_30_garden_migration(self, garden_dict):
 
         del garden_dict["id"]
@@ -63,8 +58,6 @@ class TestMigrationScript(object):
         assert contains_fields("garden", removed_fields) is False
         garden_collection.delete_one({})
 
-    @patch("mongoengine.connect", Mock())
-    @patch("mongoengine.register_connection", Mock())
     def test_3_30_request_migration(self, request_dict, ts_dt):
 
         config._CONFIG = {"db": {"prune": {"batch_size": -1, "ttl": {"action": 0}}}}
@@ -87,8 +80,6 @@ class TestMigrationScript(object):
 
         assert request["root_command_type"] == request["command_type"]
 
-    @patch("mongoengine.connect", Mock())
-    @patch("mongoengine.register_connection", Mock())
     def test_3_30_request_migration_no_command_type(self, request_dict, ts_dt):
 
         config._CONFIG = {"db": {"prune": {"batch_size": -1, "ttl": {"action": 0}}}}
@@ -112,8 +103,6 @@ class TestMigrationScript(object):
         assert request["root_command_type"] == "ACTION"
         assert getattr(request, "command_type", None) is None
 
-    @patch("mongoengine.connect", Mock())
-    @patch("mongoengine.register_connection", Mock())
     def test_3_30_request_migration_parent_migration(self, request_dict, ts_dt):
 
         config._CONFIG = {"db": {"prune": {"batch_size": -1, "ttl": {"action": 0}}}}
@@ -152,8 +141,6 @@ class TestMigrationScript(object):
 
         assert db_child["root_command_type"] == "ACTION"
 
-    @patch("mongoengine.connect", Mock())
-    @patch("mongoengine.register_connection", Mock())
     def test_3_30_request_migration_raw_file(self, request_dict, ts_dt):
 
         db = get_db()
@@ -210,8 +197,6 @@ class TestMigrationScript(object):
         db.drop_collection("fs.files")
         db.drop_collection("fs.chunks")
 
-    @patch("mongoengine.connect", Mock())
-    @patch("mongoengine.register_connection", Mock())
     def test_3_30_request_migration_gridfs(self, request_dict, ts_dt):
 
         db = get_db()
@@ -263,8 +248,6 @@ class TestMigrationScript(object):
         db.drop_collection("fs.files")
         db.drop_collection("fs.chunks")
 
-    @patch("mongoengine.connect", Mock())
-    @patch("mongoengine.register_connection", Mock())
     def test_3_30_request_migration_file(self, request_dict, ts_dt):
 
         db = get_db()
@@ -307,8 +290,6 @@ class TestMigrationScript(object):
             assert post_migration.get("status") == db_request.get("status")
             assert post_migration.get("updated_at") is not None
 
-    @patch("mongoengine.connect", Mock())
-    @patch("mongoengine.register_connection", Mock())
     def test_3_30_request_migration_no_target_garden(self, request_dict, ts_dt):
 
         config._CONFIG = {"garden": {"name": "test_garden"}}
@@ -325,8 +306,6 @@ class TestMigrationScript(object):
 
         assert request["target_garden"] == "test_garden"
 
-    @patch("mongoengine.connect", Mock())
-    @patch("mongoengine.register_connection", Mock())
     def test_3_30_request_migration_no_source_garden(self, request_dict, ts_dt):
 
         config._CONFIG = {"garden": {"name": "test_garden"}}
@@ -362,8 +341,6 @@ class TestMigrationScript(object):
         migrated_system = system_collection.find_one({})
         assert migrated_system["garden_name"] == "localgarden"
 
-    @patch("mongoengine.connect", Mock())
-    @patch("mongoengine.register_connection", Mock())
     def test_3_30_system_garden_name_migration_downstream(
         self, system_dict, garden_dict
     ):
@@ -392,8 +369,6 @@ class TestMigrationScript(object):
         migrated_system = system_collection.find_one({})
         assert migrated_system["garden_name"] == garden_dict["name"]
 
-    @patch("mongoengine.connect", Mock())
-    @patch("mongoengine.register_connection", Mock())
     def test_3_XX_migrate_gridfs_output(self, request_dict):
         db = get_db()
 
@@ -428,8 +403,6 @@ class TestMigrationScript(object):
             assert db["fs.files"].find_one({})[field] == loaded_request[field]
             assert db["fs.chunks"].find_one({})[field] == loaded_request[field]
 
-    @patch("mongoengine.connect", Mock())
-    @patch("mongoengine.register_connection", Mock())
     def test_3_XX_migrate_gridfs_parameters(self, request_dict):
         db = get_db()
 
@@ -464,8 +437,6 @@ class TestMigrationScript(object):
             assert db["fs.files"].find_one({})[field] == loaded_request[field]
             assert db["fs.chunks"].find_one({})[field] == loaded_request[field]
 
-    @patch("mongoengine.connect", Mock())
-    @patch("mongoengine.register_connection", Mock())
     def test_3_XX_migrate_file_job(self, job_dict):
         db = get_db()
 
@@ -502,8 +473,6 @@ class TestMigrationScript(object):
         assert file_collection.find_one({})["owner_id"] == str(loaded_job["_id"])
         assert file_chunk_collection.find_one({})["owner_type"] == "JOB"
 
-    @patch("mongoengine.connect", Mock())
-    @patch("mongoengine.register_connection", Mock())
     def test_3_XX_migrate_file_request(self, request_dict):
         db = get_db()
 
@@ -540,8 +509,6 @@ class TestMigrationScript(object):
         assert file_collection.find_one({})["owner_id"] == str(loaded_request["_id"])
         assert file_chunk_collection.find_one({})["owner_type"] == "REQUEST"
 
-    @patch("mongoengine.connect", Mock())
-    @patch("mongoengine.register_connection", Mock())
     def test_3_XX_migrate_raw_file(self, request_dict):
         db = get_db()
 

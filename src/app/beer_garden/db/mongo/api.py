@@ -923,7 +923,7 @@ def _bulk_operations(objs: List[ModelItem]):
     bulk_operations = {}
 
     for obj in objs:
-        schema = get_collection_schema(update)
+        schema = get_collection_schema(obj)
 
         mongo_obj = from_brewtils(obj, schema)
 

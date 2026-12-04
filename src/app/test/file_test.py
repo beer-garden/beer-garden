@@ -4,7 +4,7 @@ from base64 import b64decode, b64encode
 import pytest
 from brewtils.errors import ModelValidationError, NotFoundError
 from brewtils.models import FileStatus
-from mongoengine.fields import ObjectIdField
+from bson import ObjectId
 
 import beer_garden.files as files
 from beer_garden.db.mongo.models import (
@@ -41,7 +41,7 @@ class TestFileOperations(object):
             file_name="my_test_data.txt",
             file_size=len(b64decode(base64_data)) * 4,
             chunk_size=len(b64decode(base64_data)),
-            id=str(ObjectIdField().to_python(None)),
+            id=str(ObjectId()),
             owner_type=None,
             owner_id=None,
         )

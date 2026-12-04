@@ -7,6 +7,7 @@ from brewtils.models import Connection, Event, Events
 from bson.objectid import ObjectId
 from packaging.version import Version
 from pymongo import MongoClient
+from pymongo.errors import CollectionInvalid
 
 import beer_garden
 import beer_garden.config as config
@@ -30,6 +31,25 @@ logger = logging.getLogger(__name__)
 
 def initial_setup():
     """Do everything necessary to ensure the database is in a 'good' state"""
+
+    # Ensure collections exist
+    for doc in (
+        beer_garden.db.mongo.schema.Garden,
+        beer_garden.db.mongo.schema.Job,
+        beer_garden.db.mongo.schema.Request,
+        beer_garden.db.mongo.schema.System,
+        beer_garden.db.mongo.schema.UserToken,
+        beer_garden.db.mongo.schema.User,
+        beer_garden.db.mongo.schema.Role,
+        beer_garden.db.mongo.schema.Replication,
+        beer_garden.db.mongo.schema.Topic,
+    ):
+        if doc.collection not in get_db().list_collection_names():
+            logger.info(f"Ensuring collection {doc.collection} exists")
+            try:
+                get_db().create_collection(doc.collection)
+            except CollectionInvalid:
+                pass  # Handles race conditions if created concurrently
 
     ensure_model_migration()
 
