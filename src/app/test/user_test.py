@@ -22,9 +22,6 @@ from mock import Mock
 import beer_garden
 import beer_garden.db.api as db
 from beer_garden import config
-from beer_garden.db.mongo.models import Role as DB_Role
-from beer_garden.db.mongo.models import User as DB_User
-from beer_garden.db.mongo.models import UserToken as DB_UserToken
 from beer_garden.errors import (
     ConfigurationError,
     InvalidPasswordException,
@@ -55,14 +52,6 @@ from beer_garden.user import (
     validated_token_ttl,
     verify_password,
 )
-
-
-@pytest.fixture(autouse=True)
-def drop():
-    yield
-    DB_Role.drop_collection()
-    DB_User.drop_collection()
-    DB_UserToken.drop_collection()
 
 
 @pytest.fixture

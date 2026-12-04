@@ -6,18 +6,9 @@ from brewtils.models import Role, User
 from tornado.httpclient import HTTPError
 
 from beer_garden.api.http.authentication import issue_token_pair
-from beer_garden.db.mongo.models import Role as DB_Role
-from beer_garden.db.mongo.models import User as DB_User
 from beer_garden.errors import NotFoundException
 from beer_garden.role import create_role
 from beer_garden.user import create_user, get_user, verify_password
-
-
-@pytest.fixture(autouse=True)
-def drop():
-    yield
-    DB_User.drop_collection()
-    DB_Role.drop_collection()
 
 
 @pytest.fixture

@@ -1,9 +1,9 @@
 import json
 
 import pytest
-from brewtils.models import Role
+from brewtils.models import Garden, Role
 
-from beer_garden.db.mongo.models import Garden
+from beer_garden.db.mongo.api import create, delete
 from beer_garden.role import create_role, delete_role
 
 
@@ -18,10 +18,10 @@ def roles():
 
 @pytest.fixture(autouse=True)
 def local_garden():
-    garden = Garden(name="somegarden", connection_type="LOCAL").save()
+    garden = create(Garden(name="somegarden", connection_type="LOCAL"))
 
     yield garden
-    garden.delete()
+    delete(garden)
 
 
 class TestRoleAPI:

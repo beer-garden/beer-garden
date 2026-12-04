@@ -2,42 +2,36 @@
 import json
 
 import pytest
-from brewtils.models import Subscriber as BrewtilsSubscriber
+from brewtils.models import Subscriber, Topic
 from tornado.httpclient import HTTPError, HTTPRequest
 
 import beer_garden.api.http.handlers.v1.garden
 import beer_garden.events
 import beer_garden.router
 from beer_garden.api.http.authentication import issue_token_pair
-from beer_garden.db.mongo.models import Topic
-from beer_garden.topic import create_topic
-
-
-@pytest.fixture(autouse=True)
-def drop():
-    yield
-    Topic.drop_collection()
+from beer_garden.db.mongo.api import count, create, delete, query_unique
+from beer_garden.topic import create_topic, get_topic
 
 
 @pytest.fixture(autouse=True)
 def topic_permitted():
-    topic = Topic(name="sometopic").save()
+    topic = create(Topic(name="sometopic"))
 
     yield topic
-    topic.delete()
+    delete(topic)
 
 
 @pytest.fixture(autouse=True)
 def topic_not_permitted():
-    topic = Topic(name="remotetopic").save()
+    topic = create(Topic(name="remotetopic"))
 
     yield topic
-    topic.delete()
+    delete(topic)
 
 
 @pytest.fixture
 def subscriber():
-    return BrewtilsSubscriber(
+    return Subscriber(
         garden="bg",
         namespace="beer-garden",
         system="system",
@@ -72,7 +66,7 @@ class TestTopicAPI:
         response = yield http_client.fetch(request)
 
         assert response.code == 204
-        assert len(Topic.objects.filter(id=topic_permitted.id)) == 0
+        assert count(Topic, id=topic_permitted.id) == 0
 
     @pytest.mark.gen_test
     def test_patch_topic(self, http_client, base_url, topic_permitted, subscriber):
@@ -96,9 +90,9 @@ class TestTopicAPI:
         response = yield http_client.fetch(request)
 
         assert response.code == 200
-        assert len(Topic.objects.get(id=topic_permitted.id).subscribers) == 1
+        assert len(query_unique(Topic, id=topic_permitted.id).subscribers) == 1
         # Can't compare beer_garden.db.mongo.models.Subscriber and brewtils.models.Subscriber
-        mongo_subscriber = Topic.objects.get(id=topic_permitted.id).subscribers[0]
+        mongo_subscriber = query_unique(Topic, id=topic_permitted.id).subscribers[0]
         assert mongo_subscriber.garden == subscriber.garden
         assert mongo_subscriber.namespace == subscriber.namespace
         assert mongo_subscriber.system == subscriber.system
@@ -132,7 +126,7 @@ class TestTopicNameAPI:
         response = yield http_client.fetch(request)
 
         assert response.code == 204
-        assert len(Topic.objects.filter(name=topic_permitted.name)) == 0
+        assert count(Topic, name=topic_permitted.name) == 0
 
     @pytest.mark.gen_test
     def test_patch_topic(self, http_client, base_url, topic_permitted, subscriber):
@@ -156,9 +150,8 @@ class TestTopicNameAPI:
         response = yield http_client.fetch(request)
 
         assert response.code == 200
-        assert len(Topic.objects.get(name=topic_permitted.name).subscribers) == 1
-        # Can't compare beer_garden.db.mongo.models.Subscriber and brewtils.models.Subscriber
-        mongo_subscriber = Topic.objects.get(name=topic_permitted.name).subscribers[0]
+        assert len(get_topic(topic_name=topic_permitted.name).subscribers) == 1
+        mongo_subscriber = get_topic(topic_name=topic_permitted.name).subscribers[0]
         assert mongo_subscriber.garden == subscriber.garden
         assert mongo_subscriber.namespace == subscriber.namespace
         assert mongo_subscriber.system == subscriber.system
@@ -201,4 +194,4 @@ class TestTopicListAPI:
         response = yield http_client.fetch(request)
 
         assert response.code == 201
-        assert len(Topic.objects.filter(name="newtopic")) == 1
+        assert count(Topic, name="newtopic") == 1

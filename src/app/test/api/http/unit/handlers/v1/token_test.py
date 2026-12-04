@@ -8,7 +8,7 @@ from brewtils.models import User, UserToken
 from tornado.httpclient import HTTPError
 
 from beer_garden.api.http.authentication import issue_token_pair
-from beer_garden.db.mongo.models import UserToken as MongoUserToken
+from beer_garden.db.mongo.api import delete_many
 from beer_garden.errors import (
     ExpiredTokenException,
     InvalidTokenException,
@@ -146,7 +146,7 @@ class TestTokenRefreshAPI:
         )["refresh"]
         body = json.dumps({"refresh": refresh_token})
 
-        MongoUserToken.drop_collection()
+        delete_many(UserToken)
 
         with pytest.raises(HTTPError) as excinfo:
             yield http_client.fetch(url, method="POST", body=body)
@@ -213,7 +213,7 @@ class TestTokenRevokeAPI:
         refresh_token = issue_token_pair(user)["refresh"]
         body = json.dumps({"refresh": refresh_token})
 
-        MongoUserToken.drop_collection()
+        delete_many(UserToken)
 
         response = yield http_client.fetch(url, method="POST", body=body)
 

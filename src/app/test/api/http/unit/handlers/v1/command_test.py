@@ -2,53 +2,63 @@
 import json
 
 import pytest
-from brewtils.models import Role, User
+from brewtils.models import Command, Garden, Role, System, User
 from tornado.httpclient import HTTPError
 
 from beer_garden.api.http.authentication import issue_token_pair
-from beer_garden.db.mongo.models import Command, Garden, System
+from beer_garden.db.mongo.api import create, delete
 from beer_garden.role import create_role, delete_role
 from beer_garden.user import create_user, delete_user
 
 
 @pytest.fixture(autouse=True)
 def garden(system_permitted, system_not_permitted):
-    garden = Garden(
-        name="somegarden",
-        connection_type="LOCAL",
-        systems=[system_permitted, system_not_permitted],
-    ).save()
+    garden = create(
+        Garden(
+            name="somegarden",
+            connection_type="LOCAL",
+            systems=[system_permitted, system_not_permitted],
+        )
+    )
 
     yield garden
-    garden.delete()
+    delete(garden)
 
 
 @pytest.fixture()
 def system_permitted():
-    system = System(
-        name="system_permitted",
-        version="0.0.1",
-        namespace="somegarden",
-        commands=[Command(name="command_permitted", display_name="command_allowed")],
-    ).save()
+    system = create(
+        System(
+            name="system_permitted",
+            version="0.0.1",
+            namespace="somegarden",
+            commands=[
+                Command(name="command_permitted", display_name="command_allowed")
+            ],
+        )
+    )
 
     yield system
-    system.delete()
+    delete(system)
 
 
 @pytest.fixture()
 def system_not_permitted():
-    system = System(
-        name="system_not_permitted",
-        version="0.0.1",
-        namespace="somegarden",
-        commands=[
-            Command(name="command_not_permitted", display_name="command_not_allowed")
-        ],
-    ).save()
+    system = create(
+        System(
+            name="system_not_permitted",
+            version="0.0.1",
+            namespace="somegarden",
+            commands=[
+                Command(
+                    name="command_not_permitted", display_name="command_not_allowed"
+                )
+            ],
+        )
+    )
 
     yield system
-    system.delete()
+    delete(system)
 
 
 @pytest.fixture

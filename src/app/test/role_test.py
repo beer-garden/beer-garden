@@ -7,8 +7,6 @@ from brewtils.errors import ModelValidationError
 from brewtils.models import Role
 
 from beer_garden import config
-from beer_garden.db.mongo.models import Role as DB_Role
-from beer_garden.db.mongo.models import User as DB_User
 from beer_garden.errors import NotFoundException
 from beer_garden.role import (
     clean_role,
@@ -21,12 +19,6 @@ from beer_garden.role import (
     update_role,
 )
 from beer_garden.user import create_user
-
-
-@pytest.fixture(autouse=True)
-def drop():
-    DB_Role.drop_collection()
-    DB_User.drop_collection()
 
 
 @pytest.fixture

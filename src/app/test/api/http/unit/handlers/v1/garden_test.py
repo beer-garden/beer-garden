@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from brewtils.models import Role, User
+from brewtils.models import Garden, Instance, Role, System, User
 from mock import Mock
 from tornado.httpclient import HTTPError, HTTPRequest
 
@@ -11,39 +11,41 @@ import beer_garden.events
 import beer_garden.router
 import beer_garden.user
 from beer_garden.api.http.authentication import issue_token_pair
-from beer_garden.db.mongo.models import Garden, Instance, System
+from beer_garden.db.mongo.api import create, delete
 from beer_garden.role import create_role, delete_role
 from beer_garden.user import create_user, delete_user
 
 
 @pytest.fixture(autouse=True)
 def garden_permitted():
-    garden = Garden(name="somegarden", connection_type="LOCAL").save()
+    garden = create(Garden(name="somegarden", connection_type="LOCAL"))
 
     yield garden
-    garden.delete()
+    delete(garden)
 
 
 @pytest.fixture(autouse=True)
 def garden_not_permitted():
-    garden = Garden(name="remotegarden", connection_type="HTTP").save()
+    garden = create(Garden(name="remotegarden", connection_type="HTTP"))
 
     yield garden
-    garden.delete()
+    delete(garden)
 
 
 @pytest.fixture()
 def system(garden_permitted):
     instance = Instance(name="instance")
-    system = System(
-        name="system",
-        version="1.0.0",
-        namespace=garden_permitted.name,
-        instances=[instance],
-    ).save()
+    system = create(
+        System(
+            name="system",
+            version="1.0.0",
+            namespace=garden_permitted.name,
+            instances=[instance],
+        )
+    )
 
     yield system
-    system.delete()
+    delete(system)
 
 
 @pytest.fixture
@@ -84,12 +86,6 @@ def garden_none_role():
     role = create_role(Role(name="garden_none"))
     yield role
     delete_role(role)
-
-
-@pytest.fixture
-def garden_cleanup():
-    yield
-    Garden.drop_collection()
 
 
 @pytest.fixture

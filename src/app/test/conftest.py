@@ -4,12 +4,7 @@ import os
 import brewtils.test
 import pytest
 from box import Box
-
-# import beer_garden.db.mongo.api
 from pymongo import MongoClient
-
-# from mongoengine import Document, connect, disconnect_all
-# from mongoengine.connection import get_db
 from testcontainers.mongodb import MongoDbContainer
 
 import beer_garden
@@ -45,15 +40,20 @@ def mongo_conn(mongo_server):
 @pytest.fixture(scope="function", autouse=True)
 def data_cleanup():
     """Cleanup all data between test modules to ensure each one is independent"""
-    yield
     db = beer_garden.db.mongo.api.get_db()
+    for schema in beer_garden.db.mongo.schema.__all__:
+        schema_class = getattr(beer_garden.db.mongo.schema, schema)
+        if isinstance(schema_class, beer_garden.db.mongo.schema.MongoSchema):
+            if schema_class.collection is not None:
+                db.create_collection(schema_class.collection)
+    yield
     db["fs.files"].drop()
     db["fs.chunks"].drop()
     for schema in beer_garden.db.mongo.schema.__all__:
         schema_class = getattr(beer_garden.db.mongo.schema, schema)
         if isinstance(schema_class, beer_garden.db.mongo.schema.MongoSchema):
             if schema_class.collection is not None:
-                db[schema_class.collection].drop()
+                db.drop_collection(schema_class.collection)
 
 
 @pytest.fixture(scope="module")

@@ -7,33 +7,51 @@ from brewtils.models import BaseModel
 from brewtils.schema_parser import SchemaParser
 from bson import ObjectId
 
+__all__ = [
+    "Request",
+    "Topic",
+    "System",
+    "Event",
+    "Replication",
+    "Job",
+    "Garden",
+    "File",
+    "FileChunk",
+    "Role",
+    "User",
+    "UserToken",
+    "Configuration",
+]
+
 logger = logging.getLogger(__name__)
 ModelType = Union[
-    Type[brewtils.models.Command],
-    Type[brewtils.models.Instance],
-    Type[brewtils.models.Job],
     Type[brewtils.models.Request],
-    Type[brewtils.models.RequestTemplate],
+    Type[brewtils.models.Topic],
     Type[brewtils.models.System],
+    Type[brewtils.models.Event],
+    Type[brewtils.models.Replication],
+    Type[brewtils.models.Job],
     Type[brewtils.models.Garden],
     Type[brewtils.models.File],
     Type[brewtils.models.FileChunk],
-    Type[brewtils.models.Topic],
-    Type[brewtils.models.Subscriber],
+    Type[brewtils.models.Role],
+    Type[brewtils.models.User],
+    Type[brewtils.models.UserToken],
 ]
 
 ModelItem = Union[
-    brewtils.models.Command,
-    brewtils.models.Instance,
-    brewtils.models.Job,
     brewtils.models.Request,
-    brewtils.models.RequestTemplate,
+    brewtils.models.Topic,
     brewtils.models.System,
+    brewtils.models.Event,
+    brewtils.models.Replication,
+    brewtils.models.Job,
     brewtils.models.Garden,
     brewtils.models.File,
     brewtils.models.FileChunk,
-    brewtils.models.Topic,
-    brewtils.models.Subscriber,
+    brewtils.models.Role,
+    brewtils.models.User,
+    brewtils.models.UserToken,
 ]
 
 

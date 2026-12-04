@@ -1,12 +1,10 @@
 # -*- coding: utf-8 -*-
 import pytest
 from brewtils.errors import ModelValidationError
-from brewtils.models import Command as BrewtilsCommand
-from brewtils.models import Instance as BrewtilsInstance
-from brewtils.models import System as BrewtilsSystem
+from brewtils.models import Choices, Command, Garden, Instance, System
 
 from beer_garden import config
-from beer_garden.db.mongo.models import Choices, Garden, System, Topic
+from beer_garden.db.mongo.api import create
 from beer_garden.systems import (
     clean_command,
     clean_parameter,
@@ -21,22 +19,19 @@ from beer_garden.systems import (
 @pytest.fixture(autouse=True)
 def setup_teardown():
     """Setup and teardown for each test to ensure a clean state."""
-    yield Garden(name="default", connection_type="LOCAL").save()
-    System.drop_collection()
-    Topic.drop_collection()
-    Garden.drop_collection()
+    yield create(Garden(name="default", connection_type="LOCAL"))
 
 
 @pytest.fixture
 def system():
     yield create_system(
-        BrewtilsSystem(
+        System(
             name="original",
             version="v0.0.1",
             namespace="beer_garden",
             garden_name="default",
             local=True,
-            commands=[BrewtilsCommand(name="original")],
+            commands=[Command(name="original")],
         )
     )
 
@@ -44,13 +39,13 @@ def system():
 @pytest.fixture
 def system2():
     yield create_system(
-        BrewtilsSystem(
+        System(
             name="original",
             version="v0.0.2",
             namespace="beer_garden",
             garden_name="default",
             local=True,
-            commands=[BrewtilsCommand(name="original")],
+            commands=[Command(name="original")],
         )
     )
 
@@ -58,15 +53,15 @@ def system2():
 @pytest.fixture
 def system3():
     yield create_system(
-        BrewtilsSystem(
+        System(
             name="original",
             version="v0.0.0.dev0",
             namespace="beer_garden",
             garden_name="default",
             local=True,
-            commands=[BrewtilsCommand(name="original")],
+            commands=[Command(name="original")],
             instances=[
-                BrewtilsInstance(
+                Instance(
                     name="instance1",
                     status="RUNNING",
                 )
@@ -78,15 +73,15 @@ def system3():
 @pytest.fixture
 def system4():
     yield create_system(
-        BrewtilsSystem(
+        System(
             name="original",
             version="v0.0.0.dev1",
             namespace="beer_garden",
             garden_name="default",
             local=True,
-            commands=[BrewtilsCommand(name="original")],
+            commands=[Command(name="original")],
             instances=[
-                BrewtilsInstance(
+                Instance(
                     name="instance2",
                     status="RUNNING",
                 )
@@ -98,45 +93,41 @@ def system4():
 @pytest.fixture
 def system5():
     yield create_system(
-        BrewtilsSystem(
+        System(
             name="default",
             version="v0.0.1",
             namespace="beer_garden",
             garden_name="default",
             local=True,
-            commands=[BrewtilsCommand(name="default")],
+            commands=[Command(name="default")],
             instances=[
-                BrewtilsInstance(
+                Instance(
                     name="instance1",
                     status="STOPPED",
                 )
             ],
         )
     )
-
-    System.drop_collection()
 
 
 @pytest.fixture
 def system6():
     yield create_system(
-        BrewtilsSystem(
+        System(
             name="default",
             version="2.0.1rc2-git",
             namespace="beer_garden",
             garden_name="default",
             local=True,
-            commands=[BrewtilsCommand(name="default")],
+            commands=[Command(name="default")],
             instances=[
-                BrewtilsInstance(
+                Instance(
                     name="instance1",
                     status="STOPPED",
                 )
             ],
         )
     )
-
-    System.drop_collection()
 
 
 class TestSystem:
@@ -148,9 +139,7 @@ class TestSystem:
         config._CONFIG = {"plugin": {"allow_command_updates": False}}
 
         with pytest.raises(ModelValidationError):
-            update_system(
-                system=system, new_commands=[BrewtilsCommand(name="changed_command")]
-            )
+            update_system(system=system, new_commands=[Command(name="changed_command")])
 
     def test_allow_command_updates(self, system):
         """System commands should be allowed to update if the
@@ -158,7 +147,7 @@ class TestSystem:
         """
         config._CONFIG = {"plugin": {"allow_command_updates": True}}
         updated_system = update_system(
-            system=system, new_commands=[BrewtilsCommand(name="changed_command")]
+            system=system, new_commands=[Command(name="changed_command")]
         )
         assert (
             updated_system.commands[0].name == "changed_command"
@@ -314,27 +303,27 @@ class TestSystem:
 
     def test_clean_system_fail_max_instances(self, system):
         system.max_instances = 1
-        system.instances.append(BrewtilsInstance(name="default1", status="RUNNING"))
-        system.instances.append(BrewtilsInstance(name="default2", status="RUNNING"))
+        system.instances.append(Instance(name="default1", status="RUNNING"))
+        system.instances.append(Instance(name="default2", status="RUNNING"))
         with pytest.raises(ModelValidationError):
             clean_system(system)
 
     def test_clean_system_fail_duplicate_instance_names(self, system):
         system.max_instances = 2
-        system.instances.append(BrewtilsInstance(name="default", status="RUNNING"))
-        system.instances.append(BrewtilsInstance(name="default", status="RUNNING"))
+        system.instances.append(Instance(name="default", status="RUNNING"))
+        system.instances.append(Instance(name="default", status="RUNNING"))
         with pytest.raises(ModelValidationError):
             clean_system(system)
 
     def test_clean_system_fail_invalid_instance_name(self, system):
         system.max_instances = 2
-        system.instances.append(BrewtilsInstance(name="default", status="BAD"))
+        system.instances.append(Instance(name="default", status="BAD"))
         with pytest.raises(ModelValidationError):
             clean_system(system)
 
     def test_clean_system_set_max_instances(self, system):
         system.max_instances = None
-        system.instances.append(BrewtilsInstance(name="default", status="RUNNING"))
+        system.instances.append(Instance(name="default", status="RUNNING"))
         clean_system(system)
 
         assert system.max_instances == -1
@@ -342,7 +331,7 @@ class TestSystem:
     def test_clean_system_set_garden_name(self, system):
         config._CONFIG = {"garden": {"name": "somegarden"}}
         system.garden_name = None
-        system.instances.append(BrewtilsInstance(name="default", status="RUNNING"))
+        system.instances.append(Instance(name="default", status="RUNNING"))
         clean_system(system)
 
         assert system.garden_name == "somegarden"
@@ -351,7 +340,7 @@ class TestSystem:
         config._CONFIG = {"garden": {"name": "somegarden"}}
         system.garden_name = "somegarden"
         system.local = False
-        system.instances.append(BrewtilsInstance(name="default", status="RUNNING"))
+        system.instances.append(Instance(name="default", status="RUNNING"))
         clean_system(system)
 
         assert system.local is True
