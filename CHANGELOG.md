@@ -1,5 +1,17 @@
 # Beer Garden Changelog
 
+# TBD
+TBD
+
+- Renamed Garden attributes parent, has_parent, and children to upstream, has_upstream, and downstream.
+
+# TBD
+TBD
+
+- Migrating Request API filtering to utilize raw_query logic (#2496)
+
+# Auth
+
 # 3.36.0
 TBD
 

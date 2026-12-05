@@ -14,7 +14,6 @@ from brewtils.models import (
 
 from beer_garden.authorization import (
     ModelFilter,
-    QueryFilterBuilder,
     _has_empty_scopes,
     check_global_roles,
     generate_permission_levels,
@@ -54,11 +53,6 @@ def user_for_plugin_scope(role_for_plugin_scope):
 @pytest.fixture()
 def user_for_read_scope(role_for_read_scope):
     return User(username="read", roles=["read"], local_roles=[role_for_read_scope])
-
-
-@pytest.fixture()
-def query_filter():
-    return QueryFilterBuilder()
 
 
 @pytest.fixture()
@@ -930,7 +924,7 @@ class TestModelFilter:
             name="garden",
             receiving_connections=[base_connection],
             systems=[base_system],
-            children=[
+            downstream=[
                 Garden(
                     name="downstream",
                     receiving_connections=[base_connection],
@@ -963,8 +957,8 @@ class TestModelFilter:
 
         assert filtered_model
         assert not filtered_model.systems
-        assert filtered_model.children
-        assert filtered_model.children[0].systems
+        assert filtered_model.downstream
+        assert filtered_model.downstream[0].systems
 
     @pytest.mark.parametrize(
         "user,returned",

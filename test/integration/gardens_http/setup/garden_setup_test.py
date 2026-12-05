@@ -22,7 +22,7 @@ def system_spec():
     "easy_client", "parser", "child_easy_client", "request_generator"
 )
 class TestGardenSetup(object):
-    child_garden_name = "childdocker"
+    downstream_garden_name = "childdocker"
 
     def test_garden_auto_register_successful(self):
         response = self.easy_client.client.session.get(
@@ -42,7 +42,7 @@ class TestGardenSetup(object):
 
         child_garden = None
         for garden in gardens:
-            if garden.name == self.child_garden_name:
+            if garden.name == self.downstream_garden_name:
                 child_garden = garden
                 break
 
@@ -63,7 +63,7 @@ class TestGardenSetup(object):
         response = self.easy_client.client.session.patch(
             self.easy_client.client.base_url
             + "api/v1/gardens/"
-            + self.child_garden_name,
+            + self.downstream_garden_name,
             data=payload,
             headers=self.easy_client.client.JSON_HEADERS,
         )
@@ -83,8 +83,8 @@ class TestGardenSetup(object):
 
         print(namespaces)
         assert (
-            self.child_garden_name in namespaces.keys()
-            and namespaces[self.child_garden_name] > 0
+            self.downstream_garden_name in namespaces.keys()
+            and namespaces[self.downstream_garden_name] > 0
         )
 
     def test_child_request_from_parent(self):

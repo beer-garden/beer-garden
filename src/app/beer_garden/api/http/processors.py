@@ -28,8 +28,8 @@ def websocket_publish(event):
         return
 
     # Required for UI event triggering to ensure the full object is returned
-    if event.name == Events.GARDEN_UPDATED.name and event.payload.children is None:
-        beer_garden.garden.get_children_garden(event.payload)
+    if event.name == Events.GARDEN_UPDATED.name and event.payload.downstream is None:
+        beer_garden.garden.get_downstream_garden(event.payload)
 
     try:
         beer_garden.api.http.io_loop.add_callback(EventSocket.publish, event)

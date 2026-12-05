@@ -29,7 +29,7 @@ def system_spec():
 class TestGardenSetup(object):
     # parent_garden_name = "default"
     parent_garden_name = "docker"
-    child_garden_name = "childdocker"
+    downstream_garden_name = "childdocker"
     created_gardens = 0
 
     def _get_gardens(self) -> List[Garden]:
@@ -49,7 +49,7 @@ class TestGardenSetup(object):
     def _get_child_garden(self) -> Garden:
         """Return the garden whose name indicates its a child garden."""
         child = list(
-            filter(lambda x: x.name == self.child_garden_name, self._get_gardens())
+            filter(lambda x: x.name == self.downstream_garden_name, self._get_gardens())
         )
 
         if len(child) == 0:
@@ -70,14 +70,14 @@ class TestGardenSetup(object):
         for garden in gardens:
             if garden.name == self.parent_garden_name:
                 parent.append(garden)
-            elif garden.name == self.child_garden_name:
+            elif garden.name == self.downstream_garden_name:
                 child.append(garden)
             else:
                 other.append(garden)
 
         for garden_list, garden_name, the_client, label in [
             (parent, self.parent_garden_name, self.easy_client, "parent"),
-            (child, self.child_garden_name, self.easy_client, "child"),
+            (child, self.downstream_garden_name, self.easy_client, "child"),
         ]:
             if len(garden_list) == 0:
                 # if there is no garden of this type, create one
@@ -131,7 +131,7 @@ class TestGardenSetup(object):
         updated_response = self.easy_client.client.session.patch(
             self.easy_client.client.base_url
             + "api/v1/gardens/"
-            + self.child_garden_name,
+            + self.downstream_garden_name,
             data=payload,
             headers=self.easy_client.client.JSON_HEADERS,
         )
@@ -163,7 +163,7 @@ class TestGardenSetup(object):
         response = self.easy_client.client.session.patch(
             self.easy_client.client.base_url
             + "api/v1/gardens/"
-            + self.child_garden_name,
+            + self.downstream_garden_name,
             data=payload,
             headers=self.easy_client.client.JSON_HEADERS,
         )
@@ -186,8 +186,8 @@ class TestGardenSetup(object):
 
         print(namespaces)
         assert (
-            self.child_garden_name in namespaces.keys()
-            and namespaces[self.child_garden_name] > 0
+            self.downstream_garden_name in namespaces.keys()
+            and namespaces[self.downstream_garden_name] > 0
         )
 
     def test_child_request_from_parent(self):

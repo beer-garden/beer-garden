@@ -7,6 +7,7 @@ import pytest
 from brewtils.models import Connection as BrewtilsConnection
 from brewtils.models import Event, Events
 from brewtils.models import Garden as BrewtilsGarden
+from brewtils.models import StatusHistory
 from brewtils.models import System as BrewtilsSystem
 from mock import Mock
 from mongoengine import DoesNotExist
@@ -116,8 +117,8 @@ class TestGarden:
         assert type(garden) is BrewtilsGarden
 
     def test_local_garden_returns_all_systems(self, localgarden, remotegarden):
-        """local_garden returns all systems (those of the local garden and its children)
-        when requested"""
+        """local_garden returns all systems (those of the local garden and its
+        downstream gardens) when requested"""
         garden = local_garden(all_systems=True)
 
         assert len(garden.systems) == 2
@@ -508,29 +509,29 @@ stomp:
         for connection in garden.publishing_connections:
             assert connection.status == "PUBLISHING"
 
-    def test_upsert_garden_add_children(self, bg_garden):
+    def test_upsert_garden_add_downstream(self, bg_garden):
         bg_garden.systems = []
 
-        bg_garden.children = [
+        bg_garden.downstream = [
             BrewtilsGarden(
                 name="child",
                 connection_type="REMOTE",
-                has_parent=True,
-                parent="garden",
+                has_upstream=True,
+                upstream="garden",
             )
         ]
 
         upsert_garden(bg_garden)
 
-        child = get_garden("child")
-        parent = get_garden("garden")
+        downstream_garden = get_garden("child")
+        upstream = get_garden("garden")
 
-        assert child.name == "child"
-        assert len(parent.children) == 1
+        assert downstream_garden.name == "child"
+        assert len(upstream.downstream) == 1
 
     def test_upsert_garden_update_values(self, bg_garden):
         bg_garden.systems = []
-        bg_garden.has_parent = False
+        bg_garden.has_upstream = False
         bg_garden.metadata = {"test": "test"}
         bg_garden.connection_type = "REMOTE"
         bg_garden.version = "1.0.0"
@@ -538,7 +539,7 @@ stomp:
         garden = create_garden(bg_garden)
         assert garden.version == "1.0.0"
 
-        garden.has_parent = True
+        garden.has_upstream = True
         garden.metadata = {"alt": "alt"}
         garden.connection_type = "LOCAL"
         garden.version = "2.0.0"
@@ -546,12 +547,114 @@ stomp:
         updated_garden = upsert_garden(garden)
 
         # Not changed
-        assert not updated_garden.has_parent
+        assert not updated_garden.has_upstream
         assert updated_garden.connection_type == "REMOTE"
 
         # Changed
         assert updated_garden.metadata == {"alt": "alt"}
         assert updated_garden.version == "2.0.0"
+
+    def test_upsert_garden_update_system_values(self, bg_garden):
+        """If the systems of a downstream garden are updated such that their names,
+        namespaces, or versions are changed, the original systems are removed and
+        replaced with the new systems when the garden is saved."""
+
+        garden = create_garden(bg_garden)
+
+        assert len(garden.systems) == 1
+
+        garden.systems[0].version = "v2"
+
+        updated_garden = upsert_garden(garden)
+
+        # Not changed
+        assert len(updated_garden.systems) == 1
+
+        # Changed
+        assert garden.systems[0].version == "v2"
+
+    def test_downstream_garden_system_id_update(self, bg_garden, bg_system):
+        """If the systems of a downstream garden are updated such that the names, namespaces
+        and versions remain constant, but the IDs are different, the original systms
+        are removed and replaced with the new systems when the garden is saved."""
+
+        garden = create_garden(bg_garden)
+
+        old_system_id = garden.systems[0].id
+
+        bg_system.id = "111111111111111111111111"
+
+        assert old_system_id is not bg_system.id
+
+        garden.systems = [bg_system]
+
+        updated_garden = upsert_garden(garden)
+
+        assert len(updated_garden.systems) == 1
+        assert updated_garden.systems[0].id is not old_system_id
+
+    def test_downstream_garden_save_history(self, bg_garden):
+        """Verifies that instance.status_info.history is updated to local
+        plugin.status_history length and extra history removed"""
+
+        config._CONFIG = {"garden": {"status_history": 3}}
+
+        for _ in range(6):
+            for connection in bg_garden.publishing_connections:
+                if connection.api == "HTTP":
+                    connection.status_info.history.append(
+                        StatusHistory(
+                            heartbeat=datetime(2025, 7, 1, 12, 30), status="PUBLISHING"
+                        )
+                    )
+            for connection in bg_garden.receiving_connections:
+                if connection.api == "HTTP":
+                    connection.status_info.history.append(
+                        StatusHistory(
+                            heartbeat=datetime(2025, 7, 1, 12, 30), status="RECEIVING"
+                        )
+                    )
+
+        for connection in bg_garden.publishing_connections:
+            if connection.api == "HTTP":
+                assert len(connection.status_info.history) > 3
+        for connection in bg_garden.receiving_connections:
+            if connection.api == "HTTP":
+                assert len(connection.status_info.history) > 3
+
+        garden = create_garden(bg_garden)
+
+        for connection in garden.publishing_connections:
+            if connection.api == "HTTP":
+                assert len(connection.status_info.history) == 3
+        for connection in garden.receiving_connections:
+            if connection.api == "HTTP":
+                assert len(connection.status_info.history) == 3
+
+    def test_downstream_garden_system_save_history(self, bg_garden):
+        """Verifies that instance.status_info.history is updated to local
+        plugin.status_history length and extra history removed"""
+
+        config._CONFIG = {"plugin": {"status_history": 3}}
+
+        for system in bg_garden.systems:
+            for instance in system.instances:
+                for _ in range(6):
+                    instance.status_info.history.append(
+                        StatusHistory(
+                            status="RUNNING", heartbeat=datetime(2025, 7, 1, 12, 30)
+                        )
+                    )
+
+        for system in bg_garden.systems:
+            for instance in system.instances:
+                assert len(instance.status_info.history) > 3
+
+        garden = create_garden(bg_garden)
+
+        for system in garden.systems:
+            for instance in system.instances:
+                assert len(instance.status_info.history) == 3
 
     def test_garden_unresponsive_trigger_send_sync(self, monkeypatch, bg_garden):
         bg_garden.systems = []
@@ -604,7 +707,7 @@ stomp:
         for connection in garden.receiving_connections:
             assert connection.status == "RECEIVING"
 
-    def test_garden_unresponsive_trigger_child_metadata(self, bg_garden):
+    def test_garden_unresponsive_trigger_downstream_metadata(self, bg_garden):
         bg_garden.systems = []
         for connection in bg_garden.receiving_connections:
             connection.status_info.heartbeat = datetime.now(timezone.utc) - timedelta(
@@ -642,7 +745,7 @@ stomp:
         for connection in garden.receiving_connections:
             assert connection.status == "RECEIVING"
 
-    def test_handle_event_child_delete_garden(self):
+    def test_handle_event_downstream_delete_garden(self):
         grand_parent = create_garden(
             BrewtilsGarden(
                 name="grand",
@@ -654,17 +757,17 @@ stomp:
             BrewtilsGarden(
                 name="parent",
                 connection_type="REMOTE",
-                has_parent=True,
-                parent=grand_parent.name,
+                has_upstream=True,
+                upstream=grand_parent.name,
             )
         )
 
-        child = create_garden(
+        downstream = create_garden(
             BrewtilsGarden(
                 name="child",
                 connection_type="REMOTE",
-                has_parent=True,
-                parent=parent.name,
+                has_upstream=True,
+                upstream=parent.name,
             )
         )
 
@@ -673,7 +776,7 @@ stomp:
         handle_event(event)
 
         with pytest.raises(DoesNotExist):
-            get_garden(child.name)
+            get_garden(downstream.name)
 
     def test_get_local_garden(self, localgarden):
         """get_garden should return the correct garden when multiple gardens exist"""
@@ -681,8 +784,8 @@ stomp:
         two_hop_1 = BrewtilsGarden(
             name="two_hop_1",
             connection_type="REMOTE",
-            has_parent=True,
-            parent="one_hop_1",
+            has_upstream=True,
+            upstream="one_hop_1",
             systems=[
                 BrewtilsSystem(
                     name="remotesystem",
@@ -704,14 +807,14 @@ stomp:
                     local=False,
                 )
             ],
-            children=[two_hop_1],
+            downstream=[two_hop_1],
         )
 
         two_hop_2 = BrewtilsGarden(
             name="two_hop_2",
             connection_type="REMOTE",
-            has_parent=True,
-            parent="one_hop_2",
+            has_upstream=True,
+            upstream="one_hop_2",
             systems=[
                 BrewtilsSystem(
                     name="remotesystem",
@@ -733,14 +836,14 @@ stomp:
                     local=False,
                 )
             ],
-            children=[two_hop_2],
+            downstream=[two_hop_2],
         )
 
         two_hop_3 = BrewtilsGarden(
             name="two_hop_3",
             connection_type="REMOTE",
-            has_parent=True,
-            parent="one_hop_3",
+            has_upstream=True,
+            upstream="one_hop_3",
             systems=[
                 BrewtilsSystem(
                     name="remotesystem",
@@ -762,7 +865,7 @@ stomp:
                     local=False,
                 )
             ],
-            children=[two_hop_3],
+            downstream=[two_hop_3],
         )
 
         upsert_garden(one_hop_1)
@@ -771,15 +874,15 @@ stomp:
 
         local_garden_model = get_garden(localgarden.name)
 
-        assert len(local_garden_model.children) == 3
+        assert len(local_garden_model.downstream) == 3
 
-        for child in local_garden_model.children:
-            if child.name == "one_hop_1":
-                assert len(child.children) == 1
-                assert child.children[0].name == "two_hop_1"
-            elif child.name == "one_hop_2":
-                assert len(child.children) == 1
-                assert child.children[0].name == "two_hop_2"
-            elif child.name == "one_hop_3":
-                assert len(child.children) == 1
-                assert child.children[0].name == "two_hop_3"
+        for downstream_garden in local_garden_model.downstream:
+            if downstream_garden.name == "one_hop_1":
+                assert len(downstream_garden.downstream) == 1
+                assert downstream_garden.downstream[0].name == "two_hop_1"
+            elif downstream_garden.name == "one_hop_2":
+                assert len(downstream_garden.downstream) == 1
+                assert downstream_garden.downstream[0].name == "two_hop_2"
+            elif downstream_garden.name == "one_hop_3":
+                assert len(downstream_garden.downstream) == 1
+                assert downstream_garden.downstream[0].name == "two_hop_3"
