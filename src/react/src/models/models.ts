@@ -159,3 +159,10 @@ export interface SeverityGroup {
   count: number;
   summary: { status: string; count: number }[];
 }
+
+export interface FolderFile {
+  name: string;
+  isDir: boolean;
+  size: number;
+  path: string;
+}

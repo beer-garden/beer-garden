@@ -8,5 +8,6 @@ export const externalRoutesList = [
   { path: "/roles", componentName: "Roles" },
   { path: "/topics", componentName: "Topics" },
   { path: "/users", componentName: "Users" },
+  { path: "/folders", componentName: "Folders" },
   { path: "/swagger", componentName: "Swagger" },
 ] as Record<"path" | "componentName", string>[];

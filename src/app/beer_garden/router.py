@@ -36,6 +36,7 @@ import beer_garden
 import beer_garden.commands
 import beer_garden.config as config
 import beer_garden.db.api as db
+import beer_garden.directory
 import beer_garden.files
 import beer_garden.garden
 import beer_garden.local_plugins.manager
@@ -194,6 +195,8 @@ route_functions = {
     "USER_SYNC": beer_garden.user.initiate_user_sync,
     "USER_UPSTREAM_SYNC": beer_garden.user.upstream_users_sync,
     "PUBLISH_EVENT": beer_garden.events.publish,
+    "DIRECTORY_READ_ALL": beer_garden.directory.get_plugin_directory,
+    "DIRECTORY_DELETE": beer_garden.directory.delete_plugin_directory,
 }
 
 # Filter for fields that should not be published outside of Beer Garden
