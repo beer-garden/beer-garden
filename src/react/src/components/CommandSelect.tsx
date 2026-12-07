@@ -162,13 +162,7 @@ function CommandSelect({
       );
     }
 
-    if (namespaceList.length === 1 && selectedNamespace !== namespaceList[0]) {
-      setSelectedNamespace(namespaceList[0]);
-      setSearchParams((params) => {
-        params.set("namespace", namespaceList[0]);
-        return params;
-      });
-    } else if (
+    if (
       namespaceList.length > 0 &&
       selectedNamespace !== undefined &&
       !namespaceList.includes(selectedNamespace)
