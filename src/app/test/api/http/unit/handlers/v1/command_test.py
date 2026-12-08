@@ -17,7 +17,6 @@ def garden(system_permitted, system_not_permitted):
         Garden(
             name="somegarden",
             connection_type="LOCAL",
-            systems=[system_permitted, system_not_permitted],
         )
     )
 
@@ -32,6 +31,7 @@ def system_permitted():
             name="system_permitted",
             version="0.0.1",
             namespace="somegarden",
+            garden_name="somegarden",
             commands=[
                 Command(name="command_permitted", display_name="command_allowed")
             ],
@@ -49,6 +49,7 @@ def system_not_permitted():
             name="system_not_permitted",
             version="0.0.1",
             namespace="somegarden",
+            garden_name="somegarden",
             commands=[
                 Command(
                     name="command_not_permitted", display_name="command_not_allowed"

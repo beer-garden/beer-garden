@@ -324,12 +324,6 @@ class SystemListAPI(AuthorizationHandler):
             collectionFormat: csv
             items:
               type: string
-          - name: dereference_nested
-            in: query
-            required: false
-            description: Commands and instances will be an object id
-            type: boolean
-            default: true
           - name: filter_latest
             in: query
             required: false
@@ -365,12 +359,6 @@ class SystemListAPI(AuthorizationHandler):
         permitted_objects_raw_query = self.permitted_objects_raw_query(System)
 
         order_by = self.get_query_argument("order_by", None)
-
-        dereference_nested = self.get_query_argument("dereference_nested", None)
-        if dereference_nested is None:
-            dereference_nested = True
-        else:
-            dereference_nested = bool(dereference_nested.lower() == "true")
 
         filter_latest = self.get_query_argument("filter_latest", None)
         if filter_latest is None:
@@ -421,7 +409,6 @@ class SystemListAPI(AuthorizationHandler):
                     "order_by": order_by,
                     "include_fields": include_fields,
                     "exclude_fields": exclude_fields,
-                    "dereference_nested": dereference_nested,
                     "filter_latest": filter_latest,
                     "filter_running": filter_running,
                 },

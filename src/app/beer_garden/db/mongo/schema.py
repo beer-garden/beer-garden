@@ -335,19 +335,13 @@ def clean_id(doc, to_mongo=False):
 
         if isinstance(doc, dict):
             if to_mongo:
-                if "id" in doc:
+                if "id" in doc and doc["id"] is not None:
                     doc["_id"] = ObjectId(doc["id"])
                     del doc["id"]
             else:
                 if "_id" in doc and isinstance(doc["_id"], ObjectId):
                     doc["id"] = str(doc["_id"])
                     del doc["_id"]
-
-            for key, value in doc.items():
-                if isinstance(value, dict):
-                    doc[key] = clean_id(value, to_mongo=to_mongo)
-                elif isinstance(value, list):
-                    doc[key] = [clean_id(item, to_mongo=to_mongo) for item in value]
 
         return doc
     except Exception as ex:
@@ -369,6 +363,10 @@ def to_brewtils(doc: dict | list, mongoSchema: MongoSchema):
     if mongoSchema.brewtils_model:
 
         clean_model = clean_id(doc)
+
+        if mongoSchema.mongo_schema:
+            # This removes any excluded fields that got set to None
+            clean_model = mongoSchema.mongo_schema.load(clean_model)
 
         try:
             model = SchemaParser().parse(
@@ -393,14 +391,13 @@ def from_brewtils(model: ModelItem | list, mongoSchema: MongoSchema = None):
     if isinstance(model, list):
         return [from_brewtils(value, mongoSchema) for value in model]
 
+    return_dict = model
     if mongoSchema and mongoSchema.mongo_schema:
-        raw_dict = mongoSchema.mongo_schema.dump(model)
-        return clean_id(raw_dict, to_mongo=True)
+        return_dict = mongoSchema.mongo_schema.dump(model)
+    else:
+        try:
+            return_dict = SchemaParser.serialize(model, to_string=False)
+        except Exception:
+            pass
 
-    try:
-        raw_dict = SchemaParser.serialize(model, to_string=False)
-        return clean_id(raw_dict, to_mongo=True)
-    except Exception:
-        pass
-
-    return clean_id(model, to_mongo=True)
+    return clean_id(return_dict, to_mongo=True)

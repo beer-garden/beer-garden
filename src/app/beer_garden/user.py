@@ -428,6 +428,18 @@ def update_user(
 
 def clean_user(user: User) -> User:
 
+    if user.username is None:
+        raise ModelValidationError(f"Cannot save User. No username {user}")
+
+    if user.is_remote is None:
+        user.is_remote = False
+
+    if user.protected is None:
+        user.protected = False
+
+    if user.file_generated is None:
+        user.file_generated = False
+
     # Ensure Local Roles List
     if user.local_roles:
         for local_role in user.local_roles:

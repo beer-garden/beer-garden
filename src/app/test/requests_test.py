@@ -31,7 +31,6 @@ from beer_garden.db.mongo.api import (
     get_db,
     gridfs_exists,
     query_unique,
-    to_brewtils,
 )
 from beer_garden.garden import create_garden
 from beer_garden.gridfs import create_raw_file, delete_gridfs_raw_file, read_raw_file
@@ -90,6 +89,7 @@ def child_garden_request():
         parameters={},
         source_garden="parent",
         target_garden="child",
+        status="CREATED",
     )
     request = create(request)
 
@@ -1184,13 +1184,19 @@ class TestHandleEvent:
         updated_request = query_unique(Request, id=child_garden_request.id)
 
         # Updated_request contains all metadata from child_garden_request and event.payload
-        assert all(
-            updated_request.metadata.get(key) == val
-            for key, val in {
-                **child_garden_request.metadata,
-                **request_event.payload.metadata,
-            }.items()
-        )
+        for key, val in {
+            **child_garden_request.metadata,
+            **request_event.payload.metadata,
+        }.items():
+            assert key in updated_request.metadata
+            assert updated_request.metadata.get(key) == val
+        # assert all(
+        #     updated_request.metadata.get(key) == val
+        #     for key, val in {
+        #         **child_garden_request.metadata,
+        #         **request_event.payload.metadata,
+        #     }.items()
+        # )
 
 
 class TestLatestRequest(object):
@@ -1346,7 +1352,7 @@ class TestCancelRequest(object):
         self.active_child_request(request)
         self.inactive_child_request(request)
 
-        return to_brewtils(request)
+        return request
 
     def test_cancel_children(self, monkeypatch):
         cancel_mock = Mock()

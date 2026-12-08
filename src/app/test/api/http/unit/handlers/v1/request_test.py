@@ -3,14 +3,13 @@ import json
 
 import pytest
 from brewtils.models import Garden, Request, Role, System, User
-from mongoengine.connection import get_db
 from tornado.httpclient import HTTPError, HTTPRequest
 
 import beer_garden.events
 import beer_garden.requests
 import beer_garden.router
 from beer_garden.api.http.authentication import issue_token_pair
-from beer_garden.db.mongo.api import count, create, delete, query_unique
+from beer_garden.db.mongo.api import count, create, delete, get_db, query_unique
 from beer_garden.gridfs import read_raw_file
 from beer_garden.role import create_role, delete_role
 from beer_garden.user import create_user, delete_user
@@ -78,12 +77,6 @@ def common_mocks(monkeypatch, local_system):
     monkeypatch.setattr(beer_garden.requests, "_validate_request", mock_validate)
     monkeypatch.setattr(beer_garden.router, "_determine_target", mock_determine_target)
     monkeypatch.setattr(beer_garden.router, "forward", generic_mock)
-
-
-@pytest.fixture(autouse=True)
-def db_cleanup():
-    yield
-    Request.drop_collection()
 
 
 @pytest.fixture(autouse=True)
@@ -424,6 +417,9 @@ class TestRequestListAPI:
 
     @pytest.mark.gen_test
     def test_auth_disabled_returns_all_requests(self, http_client, base_url):
+
+        assert get_db()["request"].count_documents({}) == 2
+
         url = f"{base_url}/api/v1/requests"
 
         response = yield http_client.fetch(url)

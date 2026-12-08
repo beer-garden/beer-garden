@@ -365,6 +365,9 @@ def _query_variables(model_class: ModelType, **kwargs):
 
     schema = get_collection_schema(model_class)
 
+    # Not Needed at this level
+    kwargs.pop("serialize_kwargs", None)
+
     raw_query = kwargs.pop("raw_query", None)
     filter_params = kwargs.pop("filter_params", None)
 
@@ -970,58 +973,62 @@ def bulk_update(objs: List[ModelItem]) -> None:
             get_db()[bulk_op].bulk_write(bulk_operations[bulk_op], ordered=False)
 
 
-async def async_gridfs_read(filter: dict):
+async def async_gridfs_read(filter: dict, load_json=True):
     fs = AsyncGridFSBucket(async_get_db())
-    file_doc = fs.find_one(filter)
+    file_doc = await anext(fs.fin(filter, limit=1), None)
 
     if file_doc:
         content = await file_doc.read()
-        return json.loads(content.decode("utf-8"))
+        if load_json:
+            return json.loads(content.decode("utf-8"))
+        return content
 
     return None
 
 
-def gridfs_read(filter: dict):
+def gridfs_read(filter: dict, load_json=True):
     fs = GridFSBucket(get_db())
-    file_doc = fs.find_one(filter)
+    file_doc = next(fs.find(filter, limit=1), None)
 
     if file_doc:
         content = file_doc.read()
-        return json.loads(content.decode("utf-8"))
+        if load_json:
+            return json.loads(content.decode("utf-8"))
+        return content
 
     return None
 
 
 async def async_gridfs_exists(filter: dict) -> bool:
     fs = AsyncGridFSBucket(async_get_db())
-    file_doc = fs.find_one(filter)
+    cursor = fs.find(filter, limit=1)
 
-    if file_doc:
+    async for _ in cursor:
         return True
-
     return False
 
 
 def gridfs_exists(filter: dict) -> bool:
     fs = GridFSBucket(get_db())
-    file_doc = fs.find_one(filter)
+    cursor = fs.find(filter, limit=1)
 
-    if file_doc:
+    for _ in cursor:
         return True
-
     return False
 
 
 async def async_gridfs_create(model: dict, **kwargs) -> str:
 
-    file_id = await async_gridfs_put(json.dumps(model), encoding="utf-8", **kwargs)
+    file_id = await async_gridfs_put(
+        json.dumps(model).encode("utf-8"), encoding="utf-8", **kwargs
+    )
 
     return file_id
 
 
 def gridfs_create(model: dict, **kwargs) -> str:
 
-    file_id = gridfs_put(json.dumps(model), encoding="utf-8", **kwargs)
+    file_id = gridfs_put(json.dumps(model).encode("utf-8"), **kwargs)
 
     return file_id
 
@@ -1029,7 +1036,10 @@ def gridfs_create(model: dict, **kwargs) -> str:
 async def async_gridfs_put(content, **kwargs) -> str:
     fs = AsyncGridFSBucket(async_get_db())
 
-    file_id = await fs.put(content, **kwargs)
+    file_id = await fs.upload_from_stream("", content)
+
+    if kwargs:
+        await async_gridfs_update_metadata({"_id": file_id}, kwargs)
 
     return file_id
 
@@ -1037,7 +1047,10 @@ async def async_gridfs_put(content, **kwargs) -> str:
 def gridfs_put(content, **kwargs) -> str:
     fs = GridFSBucket(get_db())
 
-    file_id = fs.put(content, **kwargs)
+    file_id = fs.upload_from_stream("", content)
+
+    if kwargs:
+        gridfs_update_metadata({"_id": file_id}, kwargs)
 
     return file_id
 

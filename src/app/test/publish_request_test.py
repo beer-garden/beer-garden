@@ -11,9 +11,9 @@ from brewtils.models import (
     Topic,
 )
 from mock import Mock
-from mongoengine.connection import get_db
 
 from beer_garden import config, publish_request
+from beer_garden.db.mongo.api import get_db
 
 
 @pytest.fixture(autouse=True)

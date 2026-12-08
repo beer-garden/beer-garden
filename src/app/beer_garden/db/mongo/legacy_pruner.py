@@ -234,7 +234,6 @@ def prune_orphan_files():
 
 
 def prune_orphan_file_records(orphaned_files):
-    counter = 0
 
     file_ids = []
     try:
@@ -257,8 +256,7 @@ def prune_orphan_file_records(orphaned_files):
                     ):
                         file_ids.append(file["_id"])
             except NotFoundException:
-                file.delete()
-                counter = counter + 1
+                file_ids.append(file["_id"])
     finally:
 
         if len(file_ids) > 0:

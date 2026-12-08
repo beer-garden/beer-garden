@@ -29,6 +29,7 @@ from brewtils.models import (
     System,
 )
 from brewtils.schemas import SystemSchema
+from bson import ObjectId
 from lark import ParseError
 from lark.exceptions import LarkError
 from packaging.version import InvalidVersion, parse
@@ -174,20 +175,8 @@ def clean_system(system: System) -> System:
             "Can not save System %s: Duplicate instance names" % str(system)
         )
 
-    max_history = config.get("plugin.status_history", default=5)
     for instance in system.instances:
-        if instance.status_info and len(instance.status_info.history) > max_history:
-            instance.status_info.history = instance.status_info.history[
-                (max_history * -1) :
-            ]
-
-        if instance.status is None:
-            instance.status = "INITIALIZING"
-
-        if instance.status not in Instance.INSTANCE_STATUSES:
-            raise ModelValidationError(
-                f"Can not save Instance {instance}: Invalid status '{instance.status}'"
-            )
+        clean_instance(instance)
 
     for command in system.commands:
         clean_command(command)
@@ -233,6 +222,26 @@ def clean_command(command: Command) -> Command:
         clean_parameter(parameter)
 
     return command
+
+
+def clean_instance(instance: Instance) -> Instance:
+    max_history = config.get("plugin.status_history", default=5)
+
+    if instance.status_info and len(instance.status_info.history) > max_history:
+        instance.status_info.history = instance.status_info.history[
+            (max_history * -1) :
+        ]
+
+    if instance.status is None:
+        instance.status = "INITIALIZING"
+
+    if instance.id is None:
+        instance.id = str(ObjectId())
+
+    if instance.status not in Instance.INSTANCE_STATUSES:
+        raise ModelValidationError(
+            f"Can not save Instance {instance}: Invalid status '{instance.status}'"
+        )
 
 
 def clean_parameter(parameter: Parameter) -> Parameter:
@@ -472,7 +481,9 @@ def update_system(
                     "instance names"
                 )
 
-            updates["push_all__instances"].append(db.from_brewtils(instance))
+            updates["push_all__instances"].append(
+                db.from_brewtils(clean_instance(instance))
+            )
 
     system = db.modify(system, **updates)
 
@@ -767,7 +778,9 @@ def get_instance(
             ) from None
 
     elif instance_id:
-        system = db.query_unique(System, raise_missing=True, instances__id=instance_id)
+        system = db.query_unique(
+            System, raise_missing=True, raw_query={"instances.id": instance_id}
+        )
 
         try:
             return system.get_instance_by_id(instance_id, raise_missing=True)

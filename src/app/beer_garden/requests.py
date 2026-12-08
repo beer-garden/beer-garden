@@ -38,7 +38,7 @@ from brewtils.models import (
     System,
 )
 from brewtils.pika import PERSISTENT_DELIVERY_MODE
-from pymongo.errors import BulkWriteError, DocumentTooLarge
+from pymongo.errors import BulkWriteError, DocumentTooLarge, WriteError
 from requests import Session
 
 import beer_garden.config as config
@@ -1030,6 +1030,9 @@ def save_request(
     if request.status is None:
         request.status = "CREATED"
 
+    if request.hidden is None:
+        request.hidden = False
+
     if request.status == "CREATED" and (
         not hasattr(request, "created_at") or request.created_at is None
     ):
@@ -1177,7 +1180,7 @@ def save_request(
 
         try:
             request = db.create(request)
-        except DocumentTooLarge:
+        except DocumentTooLarge, WriteError:
             large_parameters = deepcopy(request.parameters)
             request.parameters = None
             request = db.create(request)

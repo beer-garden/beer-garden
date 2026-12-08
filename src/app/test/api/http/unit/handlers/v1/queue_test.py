@@ -18,9 +18,9 @@ def garden_permitted(system_permitted, system_not_permitted):
         Garden(
             name="somegarden",
             connection_type="LOCAL",
-            systems=[system_permitted, system_not_permitted],
         )
     )
+    garden.systems = [system_permitted, system_not_permitted]
 
     yield garden
     delete(garden)
@@ -33,6 +33,7 @@ def system_permitted():
             name="permitted_system",
             version="0.0.1",
             namespace="somegarden",
+            garden_name="somegarden",
             instances=[
                 Instance(
                     name="foo",
@@ -57,6 +58,7 @@ def system_not_permitted():
             name="permitted_not_system",
             version="0.0.1",
             namespace="somegarden",
+            garden_name="somegarden",
             instances=[
                 Instance(
                     name="foo",

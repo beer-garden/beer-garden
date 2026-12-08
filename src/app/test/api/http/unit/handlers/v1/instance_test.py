@@ -7,6 +7,7 @@ import pytest
 from brewtils.models import Garden, Instance
 from brewtils.models import Request as BrewtilsRequest
 from brewtils.models import Role, System, User
+from bson import ObjectId
 from tornado.httpclient import HTTPError, HTTPRequest
 
 import beer_garden.router
@@ -27,9 +28,7 @@ def async_loop():
 
 @pytest.fixture(autouse=True)
 def garden(system):
-    garden = create(
-        Garden(name="somegarden", connection_type="LOCAL", systems=[system])
-    )
+    garden = create(Garden(name="somegarden", connection_type="LOCAL"))
 
     yield garden
     delete(garden)
@@ -37,12 +36,13 @@ def garden(system):
 
 @pytest.fixture
 def system():
-    instance = Instance(name="instance")
+    instance = Instance(name="instance", id=str(ObjectId()))
     system = create(
         System(
             name="system",
             version="1.0.0",
             namespace="somegarden",
+            garden_name="somegarden",
             instances=[instance],
         )
     )

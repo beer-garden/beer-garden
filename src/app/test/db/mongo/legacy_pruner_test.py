@@ -12,11 +12,10 @@ from brewtils.models import (
     Request,
     RequestTemplate,
 )
-from mongoengine.connection import get_db
 
 import beer_garden
 from beer_garden import config
-from beer_garden.db.mongo.api import count, create, delete, gridfs_create
+from beer_garden.db.mongo.api import count, create, delete, get_db, gridfs_create
 from beer_garden.db.mongo.legacy_pruner import (
     prune_action_requests,
     prune_admin_requests,

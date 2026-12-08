@@ -847,6 +847,7 @@ stomp:
         one_hop_3 = Garden(
             name="one_hop_3",
             connection_type="REMOTE",
+            has_parent=False,
             systems=[
                 System(
                     name="remotesystem",

@@ -37,6 +37,12 @@ def mongo_conn(mongo_server):
     conn.close()
 
 
+@pytest.fixture(scope="session", autouse=True)
+def disable_router_async():
+    """Disables async router function"""
+    beer_garden.router.async_functions = {}
+
+
 @pytest.fixture(scope="function", autouse=True)
 def data_cleanup():
     """Cleanup all data between test modules to ensure each one is independent"""
@@ -51,9 +57,21 @@ def data_cleanup():
     db["fs.chunks"].drop()
     for schema in beer_garden.db.mongo.schema.__all__:
         schema_class = getattr(beer_garden.db.mongo.schema, schema)
-        if isinstance(schema_class, beer_garden.db.mongo.schema.MongoSchema):
-            if schema_class.collection is not None:
-                db.drop_collection(schema_class.collection)
+        if schema_class.collection is not None:
+            db.drop_collection(schema_class.collection)
+
+
+# @pytest.fixture
+# def clear_collections():
+#     yield
+#     for schema in beer_garden.db.mongo.schema.__all__:
+#         schema_class = getattr(beer_garden.db.mongo.schema, schema)
+#         if isinstance(schema_class, beer_garden.db.mongo.schema.MongoSchema):
+#             if schema_class.collection is not None:
+#                 beer_garden.db.mongo.api.get_db()[schema_class.collection].delete_many({})
+
+#     beer_garden.db.mongo.api.get_db()["fs.files"].delete_many({})
+#     beer_garden.db.mongo.api.get_db()["fs.chunks"].delete_many({})
 
 
 @pytest.fixture(scope="module")

@@ -581,6 +581,10 @@ def clean_garden(garden: Garden):
 
     if garden.connection_type != "LOCAL":
 
+        if garden.parent is None:
+            garden.has_parent = False
+        else:
+            garden.has_parent = True
         # Ensure no configurations are stored locally, if sent
         if garden.has_parent:
             for connection in garden.receiving_connections:
