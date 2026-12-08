@@ -65,13 +65,6 @@ class TestDetermineTarget:
 
 class TestRequestRouting:
 
-    @pytest.fixture(autouse=True)
-    def drop(self):
-        yield
-        Garden.drop_collection()
-        System.drop_collection()
-        Request.drop_collection()
-
     @pytest.fixture
     def localgarden_system(self):
         yield create_system(
