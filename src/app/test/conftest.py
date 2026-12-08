@@ -11,6 +11,7 @@ import beer_garden
 import beer_garden.config as config
 import beer_garden.db.mongo.schema
 import beer_garden.events
+import beer_garden.router
 
 pytest_plugins = ["brewtils.test.fixtures"]
 

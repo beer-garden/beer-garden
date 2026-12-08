@@ -1,6 +1,7 @@
 import json
 import logging
 from typing import List, Optional
+from uuid import UUID
 
 import pymongo
 from box import Box
@@ -224,6 +225,9 @@ def update_value(key: str, value):
                 return update_value(key, value.id)
             if hasattr(value, "_id"):
                 return update_value(key, value._id)
+
+    if isinstance(value, UUID):
+        return str(value)
 
     return value
 

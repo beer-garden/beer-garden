@@ -1,5 +1,6 @@
 import logging
 from typing import Type, Union
+from uuid import UUID
 
 import brewtils.models
 import brewtils.schemas
@@ -338,6 +339,8 @@ def clean_id(doc, to_mongo=False):
                 if "id" in doc and doc["id"] is not None:
                     doc["_id"] = ObjectId(doc["id"])
                     del doc["id"]
+                if "uuid" in doc and isinstance(doc["uuid"], UUID):
+                    doc["uuid"] = str(doc["uuid"])
             else:
                 if "_id" in doc and isinstance(doc["_id"], ObjectId):
                     doc["id"] = str(doc["_id"])

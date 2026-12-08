@@ -78,6 +78,7 @@ class TestRequestRouting:
                 name="localsystem",
                 version="1.2.3",
                 namespace="somegarden",
+                garden_name="somegarden",
                 local=True,
                 instances=[Instance(name="default", status="RUNNING")],
                 garden_name="somegarden",
@@ -107,6 +108,7 @@ class TestRequestRouting:
                         name="one_hop_system",
                         version="1.2.3",
                         namespace="one_hop_garden",
+                        garden_name="one_hop",
                         local=False,
                         instances=[Instance(name="default", status="RUNNING")],
                     )
@@ -127,6 +129,7 @@ class TestRequestRouting:
                         name="two_hop_system",
                         version="1.2.3",
                         namespace="two_hop_garden",
+                        garden_name="two_hop",
                         local=False,
                         instances=[Instance(name="default", status="RUNNING")],
                     )
