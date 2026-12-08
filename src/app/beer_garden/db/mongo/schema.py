@@ -421,7 +421,9 @@ def from_brewtils(model: ModelItem | list, mongoSchema: MongoSchema = None):
     else:
         try:
             raw_model = SchemaParser.serialize(model, to_string=False)
-            return_dict = getattr(brewtils.schemas, model.schema)().load(raw_model)
+            return_dict = getattr(brewtils.schemas, model.__class__.schema)().load(
+                raw_model
+            )
         except Exception:
             pass
 

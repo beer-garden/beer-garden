@@ -407,21 +407,17 @@ def update_system(
         for command in new_commands:
             clean_command(command)
 
-        # Convert these to DB form and back to make sure all defaults are correct
-        mongo_commands = [db.from_brewtils(command) for command in new_commands]
-        brew_commands = db.to_brewtils(mongo_commands)
-
         if (
             system.commands
             and not config.get("plugin.allow_command_updates")
             and "dev" not in system.version
-            and system.has_different_commands(brew_commands)
+            and system.has_different_commands(new_commands)
         ):
             raise ModelValidationError(
                 f"System {system} already exists with different commands"
             )
 
-        updates["commands"] = mongo_commands
+        updates["commands"] = [db.from_brewtils(command) for command in new_commands]
 
     # If we set an attribute to None mongoengine marks that attribute for deletion
     # That's why we explicitly test each of these

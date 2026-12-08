@@ -1540,7 +1540,7 @@ class TestSaveRequest(object):
 
         request_model = save_request(request_model)
 
-        assert request_model.parameters == {}
+        assert request_model.parameters is None
 
         request_model = load_request_parameter_and_output(request_model)
 
