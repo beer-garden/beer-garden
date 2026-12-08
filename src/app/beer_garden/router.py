@@ -196,6 +196,7 @@ route_functions = {
     "USER_UPSTREAM_SYNC": beer_garden.user.upstream_users_sync,
     "PUBLISH_EVENT": beer_garden.events.publish,
     "DIRECTORY_READ_ALL": beer_garden.directory.get_plugin_directory,
+    "DIRECTORY_READ_FOLDER": beer_garden.directory.get_folder_directory,
     "DIRECTORY_DELETE": beer_garden.directory.delete_plugin_directory,
 }
 

@@ -1,4 +1,3 @@
-import json
 import logging
 import os
 import shutil
@@ -15,16 +14,18 @@ def get_plugin_directory():
 
     with os.scandir(directory) as entries:
         for entry in entries:
+            stat_info = entry.stat()
             directory_files.append(
                 {
                     "name": entry.name,
                     "isDir": entry.is_dir(),
-                    "size": entry.stat().st_size if entry.is_file() else 0,
+                    "size": stat_info.st_size if entry.is_file() else 0,
                     "path": entry.path,
+                    "modified_timestamp": stat_info.st_mtime * 1000,  # put in ms
                 }
             )
 
-    return json.dumps(directory_files)
+    return directory_files
 
 
 def delete_file_directory(path: str):
@@ -43,18 +44,20 @@ def delete_plugin_directory(path: str):
 
 def get_folder_directory(path: str):
     directory_files = []
-    if not path or not Path(path).exists():
-        path = config.get("plugin.local.directory")
 
     with os.scandir(path) as entries:
         for entry in entries:
-            directory_files.append(
-                {
-                    "name": entry.name,
-                    "isDir": entry.is_dir(),
-                    "size": entry.stat().st_size if entry.is_file() else 0,
-                    "path": entry.path,
-                }
-            )
+            stat_info = entry.stat()
+            item = {
+                "name": entry.name,
+                "isDir": entry.is_dir(),
+                "size": stat_info.st_size if entry.is_file() else 0,
+                "path": entry.path,
+                "modified_timestamp": stat_info.st_mtime * 1000,  # put in ms
+                "children": [],
+            }
+            if entry.is_dir(follow_symlinks=False):
+                item["children"] = get_folder_directory(entry.path)
+            directory_files.append(item)
 
-    return json.dumps(directory_files)
+    return directory_files

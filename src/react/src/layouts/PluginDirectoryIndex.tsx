@@ -1,14 +1,17 @@
 import {
+  faClone,
   faFile,
   faFolder,
+  faFolderOpen,
   faTrashCan,
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { Alert, Box, ButtonGroup, Typography } from "@mui/material";
-import { RefObject, useCallback, useEffect, useState } from "react";
+import { RefObject, useCallback, useEffect, useRef, useState } from "react";
 
 import AccessButton from "../components/AccessButton";
 import EnhancedTable from "../components/EnhancedTable/components/EnhancedTable";
+import FolderTreeMenu from "../components/FolderTreeMenu";
 import { Config, FolderFile, TourStepProps } from "../models/models";
 import { useConfirmDialog } from "../providers/ConfirmDialogProvider";
 import { useSnackbar } from "../providers/SnackbarProvider";
@@ -32,6 +35,10 @@ function PluginDirectoryIndex({
   const showConfirmDialog = useConfirmDialog();
   const [folders, setFolders] = useState<Array<FolderFile>>([]);
   const [loading, setLoading] = useState(false);
+
+  const folderMetadata = useRef<FolderFile | undefined>(undefined);
+
+  const [folderDialogVisible, setFolderDialogVisible] = useState(false);
 
   const tourUuid = "plugin_directory_index_tour";
   const tourPrefix = "plugin_directory_index";
@@ -99,6 +106,11 @@ function PluginDirectoryIndex({
       ClearTourSteps(tourStepsRef, tourUuid);
     };
   }, [folders]);
+
+  function handleOpenFolder(folderFile: FolderFile) {
+    folderMetadata.current = folderFile;
+    setFolderDialogVisible(true);
+  }
 
   const header = (
     <div>
@@ -193,7 +205,6 @@ function PluginDirectoryIndex({
     }
 
     function actionButtonTemplate(folderFile: FolderFile) {
-      // Show delete
       if (!checkPermission(config, "GARDEN_ADMIN", { global: true })) {
         return <></>;
       }
@@ -201,15 +212,35 @@ function PluginDirectoryIndex({
         <Box sx={{ display: "flex" }}>
           <ButtonGroup>
             {folderFile.isDir && (
-              <AccessButton
-                data-testid={`delete-btn-${folderFile.name}`}
-                aria-label={`Delete Folder ${folderFile.name}`}
-                tooltip={`Delete Folder ${folderFile.name}`}
-                onClick={() => handleDeleteFolder(folderFile)}
-                {...GenerateTourProps(deleteFolderTourStep)}
-              >
-                <FontAwesomeIcon icon={faTrashCan} />
-              </AccessButton>
+              <>
+                <AccessButton
+                  data-testid={`open-btn-${folderFile.name}`}
+                  aria-label={`Open Folder ${folderFile.name}`}
+                  tooltip={`Open Folder ${folderFile.name}`}
+                  onClick={() => handleOpenFolder(folderFile)}
+                  {...GenerateTourProps(deleteFolderTourStep)}
+                >
+                  <FontAwesomeIcon icon={faFolderOpen} />
+                </AccessButton>
+                <AccessButton
+                  data-testid={`duplicate-btn-${folderFile.name}`}
+                  aria-label={`Duplicate Folder ${folderFile.name}`}
+                  tooltip={`Duplicate Folder ${folderFile.name}`}
+                  onClick={() => handleDeleteFolder(folderFile)}
+                  {...GenerateTourProps(deleteFolderTourStep)}
+                >
+                  <FontAwesomeIcon icon={faClone} />
+                </AccessButton>
+                <AccessButton
+                  data-testid={`delete-btn-${folderFile.name}`}
+                  aria-label={`Delete Folder ${folderFile.name}`}
+                  tooltip={`Delete Folder ${folderFile.name}`}
+                  onClick={() => handleDeleteFolder(folderFile)}
+                  {...GenerateTourProps(deleteFolderTourStep)}
+                >
+                  <FontAwesomeIcon icon={faTrashCan} />
+                </AccessButton>
+              </>
             )}
           </ButtonGroup>
         </Box>
@@ -242,6 +273,17 @@ function PluginDirectoryIndex({
               isString: true,
             },
             {
+              id: "modified_timestamp",
+              field: "modified_timestamp",
+              label: "Modified",
+              sortable: true,
+              filterable: true,
+              isString: true,
+              template: (row) => (
+                <span>{new Date(row.modified_timestamp).toLocaleString()}</span>
+              ),
+            },
+            {
               id: "action",
               label: "",
               template: actionButtonTemplate,
@@ -255,32 +297,17 @@ function PluginDirectoryIndex({
     );
   }
 
-  //   function updatePluginDirectories(updatedDirectory: PluginDirectory) {
-  //     setPluginDirectory((currentPluginDirectories) => {
-  //       const newPluginDirectory = currentRoles.map((pluginDirectory) => {
-  //         if (pluginDirectory.name == pluginDirectory.id) {
-  //           pluginDirectory = updatedPluginDirectory;
-  //         }
-  //         return { ...pluginDirectory };
-  //       });
-  //       return newPluginDirectories;
-  //     });
-  //   }
-
   return (
     <div>
-      {/* {dialogVisible && (
-        <RoleCard
-          isEdit={isEdit.current}
-          roleId={roleId.current}
-          dialogVisible={dialogVisible}
-          updateRoles={updateRoles}
+      {folderDialogVisible && (
+        <FolderTreeMenu
+          dialogVisible={folderDialogVisible}
+          folderMetadata={folderMetadata.current}
           onClose={() => {
-            setDialogVisible(false);
-            loadPluginDirectory();
+            setFolderDialogVisible(false);
           }}
         />
-      )} */}
+      )}
       <PluginFoldersTable />
     </div>
   );

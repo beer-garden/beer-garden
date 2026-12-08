@@ -165,4 +165,6 @@ export interface FolderFile {
   isDir: boolean;
   size: number;
   path: string;
+  modified_timestamp: number;
+  children: Array<FolderFile>;
 }
