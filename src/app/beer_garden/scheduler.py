@@ -654,6 +654,9 @@ def get_jobs(filter_params: Optional[Dict] = None, **kwargs) -> List[Job]:
 
 def clean_job(job: Job) -> Job:
 
+    if job.name is None:
+        raise ModelValidationError(f"Cannot save job. No name for Job {job}")
+
     if job.trigger_type not in TRIGGER_MODEL_MAPPING:
         raise ModelValidationError(
             f"Cannot save job. No mongo model for trigger type {job.trigger_type}"

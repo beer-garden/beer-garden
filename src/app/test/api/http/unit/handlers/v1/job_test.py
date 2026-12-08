@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import copy
 import json
 
 import pytest
@@ -9,11 +10,9 @@ from tornado.httpclient import HTTPError, HTTPRequest
 
 from beer_garden.api.http.authentication import issue_token_pair
 from beer_garden.db.mongo.api import (
-    MongoParser,
     count,
     create,
     delete,
-    from_brewtils,
     query_unique,
 )
 from beer_garden.role import create_role, delete_role
@@ -26,17 +25,23 @@ def garden(system_permitted, system_not_permitted):
         Garden(
             name="permitted",
             connection_type="LOCAL",
-            systems=[system_permitted, system_not_permitted],
         )
     )
-
+    garden.systems = [system_permitted, system_not_permitted]
     yield garden
     delete(garden)
 
 
 @pytest.fixture
 def system_permitted():
-    system = create(System(name="permitted", version="1.0.0", namespace="permitted"))
+    system = create(
+        System(
+            name="permitted",
+            version="1.0.0",
+            namespace="permitted",
+            garden_name="permitted",
+        )
+    )
 
     yield system
     delete(system)
@@ -45,7 +50,12 @@ def system_permitted():
 @pytest.fixture
 def system_not_permitted():
     system = create(
-        System(name="not_permitted", version="1.0.0", namespace="permitted")
+        System(
+            name="not_permitted",
+            version="1.0.0",
+            namespace="permitted",
+            garden_name="permitted",
+        )
     )
 
     yield system
@@ -80,10 +90,11 @@ def access_token(user):
 
 @pytest.fixture
 def job_permitted(bg_job, system_permitted):
+
     bg_job.id = None
     bg_job.request_template.namespace = system_permitted.namespace
     bg_job.request_template.system = system_permitted.name
-    job = create(bg_job)
+    job = create(copy.deepcopy(bg_job))
 
     yield job
     delete(job)
@@ -94,7 +105,7 @@ def job_not_permitted(bg_job, system_not_permitted):
     bg_job.id = None
     bg_job.request_template.namespace = system_not_permitted.namespace
     bg_job.request_template.system = system_not_permitted.name
-    job = create(bg_job)
+    job = create(copy.deepcopy(bg_job))
 
     yield job
     delete(job)
@@ -310,7 +321,7 @@ class TestJobListAPI:
         url = f"{base_url}/api/v1/jobs"
         headers = {"Authorization": f"Bearer {access_token}"}
 
-        new_job = MongoParser.serialize(job_not_permitted)
+        new_job = SchemaParser.serialize_job(job_not_permitted, to_string=False)
         new_job["id"] = None
 
         response = yield http_client.fetch(
@@ -331,7 +342,7 @@ class TestJobListAPI:
         url = f"{base_url}/api/v1/jobs"
         headers = {"Authorization": f"Bearer {access_token}"}
 
-        new_job = MongoParser.serialize(job_permitted)
+        new_job = SchemaParser.serialize_job(job_permitted, to_string=False)
         new_job["id"] = None
 
         response = yield http_client.fetch(
@@ -352,7 +363,7 @@ class TestJobListAPI:
         url = f"{base_url}/api/v1/jobs"
         headers = {"Authorization": f"Bearer {access_token}"}
 
-        new_job = MongoParser.serialize(job_not_permitted)
+        new_job = SchemaParser.serialize_job(job_not_permitted, to_string=False)
         new_job["id"] = None
 
         with pytest.raises(HTTPError) as excinfo:
@@ -508,7 +519,7 @@ class TestJobImportAPI:
     def test_auth_disabled_allows_post(self, base_url, http_client, job_not_permitted):
         url = f"{base_url}/api/v1/import/jobs"
 
-        import_job = MongoParser.serialize(job_not_permitted)
+        import_job = SchemaParser.serialize_job(job_not_permitted, to_string=False)
         import_job["id"] = None
 
         response = yield http_client.fetch(
@@ -529,7 +540,7 @@ class TestJobImportAPI:
         url = f"{base_url}/api/v1/import/jobs"
         headers = {"Authorization": f"Bearer {access_token}"}
 
-        import_job = MongoParser.serialize(job_permitted)
+        import_job = SchemaParser.serialize_job(job_permitted, to_string=False)
         import_job["id"] = None
 
         response = yield http_client.fetch(
@@ -550,7 +561,7 @@ class TestJobImportAPI:
         url = f"{base_url}/api/v1/import/jobs"
         headers = {"Authorization": f"Bearer {access_token}"}
 
-        import_job = MongoParser.serialize(job_not_permitted)
+        import_job = SchemaParser.serialize_job(job_not_permitted, to_string=False)
         import_job["id"] = None
 
         with pytest.raises(HTTPError) as excinfo:
