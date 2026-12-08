@@ -149,7 +149,7 @@ def get_garden(garden_name: str, **kwargs) -> Garden:
             ):
                 query_values = []
                 for value in values:
-                    if not value.startswith("systems__"):
+                    if not value.startswith("systems."):
                         query_values.append(value)
 
                 if query_values:
@@ -249,8 +249,8 @@ def enrich_garden_systems(garden: Garden, **kwargs) -> Garden:
             ):
                 query_values = []
                 for value in values:
-                    if value.startswith("systems__"):
-                        query_values.append(value.replace("systems__", "", 1))
+                    if value.startswith("systems."):
+                        query_values.append(value.replace("systems.", "", 1))
 
                 if query_values:
                     get_system_kwargs[filter] = query_values
@@ -294,8 +294,8 @@ def local_garden(all_systems: bool = False, **kwargs) -> Garden:
             if values and isinstance(values, list) and filter not in get_system_kwargs:
                 query_values = []
                 for value in values:
-                    if value.startswith("systems__"):
-                        query_values.append(value.replace("systems__", "", 1))
+                    if value.startswith("systems."):
+                        query_values.append(value.replace("systems.", "", 1))
 
                 if query_values:
                     get_system_kwargs[filter] = query_values
@@ -1119,9 +1119,9 @@ def publish_local_garden_to_api():
     local_garden = get_garden(
         config.get("garden.name"),
         exclude_fields=[
-            "systems__instances__status_info",
-            "receiving_connections__status_info",
-            "publishing_connections__status_info",
+            "systems.instances.status_info",
+            "receiving_connections.status_info",
+            "publishing_connections.status_info",
         ],
     )
     publish(

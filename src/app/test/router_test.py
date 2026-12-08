@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import pytest
 from brewtils.models import Connection, Garden, Instance, Operation, Request, System
+from bson import ObjectId
 from mock import Mock
 
 import beer_garden.garden
@@ -79,7 +80,9 @@ class TestRequestRouting:
                 version="1.2.3",
                 namespace="somegarden",
                 local=True,
-                instances=[Instance(name="default", status="RUNNING")],
+                instances=[
+                    Instance(name="default", status="RUNNING", id=str(ObjectId()))
+                ],
                 garden_name="somegarden",
             )
         )
@@ -109,7 +112,11 @@ class TestRequestRouting:
                         namespace="one_hop_garden",
                         garden_name="one_hop",
                         local=False,
-                        instances=[Instance(name="default", status="RUNNING")],
+                        instances=[
+                            Instance(
+                                name="default", status="RUNNING", id=str(ObjectId())
+                            )
+                        ],
                     )
                 ],
                 version="1.0.0",
@@ -130,7 +137,11 @@ class TestRequestRouting:
                         namespace="two_hop_garden",
                         garden_name="two_hop",
                         local=False,
-                        instances=[Instance(name="default", status="RUNNING")],
+                        instances=[
+                            Instance(
+                                name="default", status="RUNNING", id=str(ObjectId())
+                            )
+                        ],
                     )
                 ],
                 version="1.0.0",

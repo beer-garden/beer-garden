@@ -1,3 +1,4 @@
+import datetime
 import logging
 from typing import Type, Union
 from uuid import UUID
@@ -203,7 +204,7 @@ class Replication(MongoSchema):
         {
             "name": "expires_at_index",
             "fields": ["expires_at"],
-            "expireAfterSeconds": 0,
+            "expireAfterSeconds": 1,
         },
     ]
 
@@ -352,6 +353,21 @@ def clean_id(doc, to_mongo=False):
         raise ex
 
 
+def clean_dates(doc):
+    if doc is None:
+        return None
+
+    if isinstance(doc, dict):
+        for key, value in doc.items():
+            doc[key] = clean_dates(value)
+    elif isinstance(doc, list):
+        return [clean_dates(value) for value in doc]
+    elif isinstance(doc, datetime.datetime):
+        return doc.replace(tzinfo=datetime.timezone.utc)
+
+    return doc
+
+
 def to_brewtils(doc: dict | list, mongoSchema: MongoSchema):
 
     if doc is None:
@@ -365,7 +381,8 @@ def to_brewtils(doc: dict | list, mongoSchema: MongoSchema):
 
     if mongoSchema.brewtils_model:
 
-        clean_model = clean_id(doc)
+        clean_ids = clean_id(doc)
+        clean_model = clean_dates(clean_ids)
 
         if mongoSchema.mongo_schema:
             # This removes any excluded fields that got set to None
@@ -395,11 +412,16 @@ def from_brewtils(model: ModelItem | list, mongoSchema: MongoSchema = None):
         return [from_brewtils(value, mongoSchema) for value in model]
 
     return_dict = model
-    if mongoSchema and mongoSchema.mongo_schema:
-        return_dict = mongoSchema.mongo_schema.dump(model)
+
+    # Convert over to raw dictionary and convert back to ensure datetime fields
+    # are mapped properly for mongo
+    if mongoSchema and mongoSchema.mongo_schema is not None:
+        raw_model = mongoSchema.mongo_schema.dump(model)
+        return_dict = mongoSchema.mongo_schema.load(raw_model)
     else:
         try:
-            return_dict = SchemaParser.serialize(model, to_string=False)
+            raw_model = SchemaParser.serialize(model, to_string=False)
+            return_dict = getattr(brewtils.schemas, model.schema)().load(raw_model)
         except Exception:
             pass
 

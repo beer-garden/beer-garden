@@ -392,12 +392,12 @@ def invalid_source_check(operation: Operation):
             operation.source_garden_name,
             include_fields=[
                 "name",
-                "receiving_connections__api",
-                "receiving_connections__status",
-                "receiving_connections__config",
-                "publishing_connections__api",
-                "publishing_connections__status",
-                "publishing_connections__config",
+                "receiving_connections.api",
+                "receiving_connections.status",
+                "receiving_connections.config",
+                "publishing_connections.api",
+                "publishing_connections.status",
+                "publishing_connections.config",
             ],
         )
         logger.warning(
@@ -485,10 +485,10 @@ def determine_route_garden(target_garden_name):
         target_garden = get_garden(
             target_garden_name,
             include_fields=[
-                "receiving_connections__api",
-                "receiving_connections__status",
-                "publishing_connections__api",
-                "publishing_connections__status",
+                "receiving_connections.api",
+                "receiving_connections.status",
+                "publishing_connections.api",
+                "publishing_connections.status",
                 "has_parent",
                 "parent",
             ],
@@ -614,7 +614,7 @@ def setup_routing():
             "garden_name",
             "version",
             "namespace",
-            "instances__id",
+            "instances.id",
         ],
     ):
         add_routing_system(system)
@@ -1016,11 +1016,12 @@ def _system_name_lookup(system: Union[str, System]) -> str:
                 for garden in get_gardens(
                     include_fields=[
                         "name",
-                        "systems__id",
-                        "systems__name",
-                        "systems__garden_name" "systems__version",
-                        "systems__namespace",
-                        "systems__instances__id",
+                        "systems.id",
+                        "systems.name",
+                        "systems.garden_name",
+                        "systems.version",
+                        "systems.namespace",
+                        "systems.instances.id",
                     ]
                 ):
                     for system in garden.systems:

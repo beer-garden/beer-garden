@@ -36,7 +36,7 @@ class TestReplication(object):
         create_replication(
             Replication(
                 replication_id="1111",
-                expires_at=datetime.now(timezone.utc) - timedelta(seconds=100000),
+                expires_at=datetime.now(timezone.utc),
             )
         )
 
