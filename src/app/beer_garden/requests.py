@@ -1180,7 +1180,7 @@ def save_request(
 
         try:
             request = db.create(request)
-        except DocumentTooLarge, WriteError:
+        except (DocumentTooLarge, WriteError):
             large_parameters = deepcopy(request.parameters)
             request.parameters = None
             request = db.create(request)
