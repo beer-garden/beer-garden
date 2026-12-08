@@ -78,7 +78,6 @@ class TestRequestRouting:
                 name="localsystem",
                 version="1.2.3",
                 namespace="somegarden",
-                garden_name="somegarden",
                 local=True,
                 instances=[Instance(name="default", status="RUNNING")],
                 garden_name="somegarden",
