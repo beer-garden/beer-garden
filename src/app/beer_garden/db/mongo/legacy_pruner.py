@@ -383,7 +383,7 @@ def prune_grid_fs_files(files, outstanding_files):
     outstanding_ids = []
     for outstanding_file in outstanding_files:
         if "request_id" not in outstanding_file or (
-            Request.objects(id=outstanding_file["request_id"]).only("id").count() == 0
+            db.count(Request, id=outstanding_file["request_id"]) == 0
         ):
             outstanding_ids.append(outstanding_file["_id"])
 

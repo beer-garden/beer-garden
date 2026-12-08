@@ -158,7 +158,7 @@ class MongoJobStore(BaseJobStore):
 
     def remove_job(self, job_id):
         """Remove job with the given ID."""
-        delete(Job, id=job_id)
+        delete(Job(id=job_id))
 
     def remove_all_jobs(self):
         """Remove all jobs."""

@@ -147,10 +147,11 @@ def ensure_local_garden():
     garden.version = beer_garden.__version__
 
     if existing:
-        get_db()[Garden.collection].update_one(
-            filter={"connection_type": "local"},
+        result = get_db()[Garden.collection].update_one(
+            filter={"connection_type": "LOCAL"},
             update={"$set": from_brewtils(garden, Garden)},
         )
+        return result
     else:
         get_db()[Garden.collection].insert_one(from_brewtils(garden, Garden))
 
@@ -378,8 +379,13 @@ def cancel_outstanding_requests(
                 request.status = "CANCELED"
                 request.status_updated_at = datetime.now(timezone.utc)
                 get_db()[Request.collection].update_one(
-                    filter={"_id": request_doc["_id"]},
-                    update=from_brewtils(request, Request),
+                    filter={"_id": ObjectId(request.id)},
+                    update={
+                        "$set": {
+                            "status": request.status,
+                            "status_updated_at": request.status_updated_at,
+                        }
+                    },
                 )
 
                 publish(
@@ -388,7 +394,7 @@ def cancel_outstanding_requests(
                         payload_type="Request",
                         payload=to_brewtils(
                             {
-                                "_id": request_doc["_id"],
+                                "id": request.id,
                                 "status": request.status,
                                 "status_updated_at": request.status_updated_at,
                                 "metadata": request.metadata,

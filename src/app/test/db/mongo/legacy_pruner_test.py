@@ -184,6 +184,7 @@ def canceled():
 
 
 class TestMongoPruner(object):
+
     @patch("beer_garden.db.mongo.legacy_pruner.datetime")
     def test_prune_info_requests(self, mock_datetime, info_request):
         mock_datetime.now.return_value = FAKE_TIME
@@ -204,6 +205,7 @@ class TestMongoPruner(object):
                 namespace="T",
                 command="G",
                 created_at=datetime.datetime.now(timezone.utc) - timedelta(minutes=60),
+                updated_at=datetime.datetime.now(timezone.utc) - timedelta(minutes=60),
                 status="SUCCESS",
                 command_type="INFO",
             )
@@ -217,6 +219,7 @@ class TestMongoPruner(object):
                 namespace="T",
                 command="P",
                 created_at=datetime.datetime.now(timezone.utc) - timedelta(minutes=60),
+                updated_at=datetime.datetime.now(timezone.utc) - timedelta(minutes=60),
                 status="SUCCESS",
                 command_type="INFO",
                 has_parent=True,
@@ -232,6 +235,7 @@ class TestMongoPruner(object):
                 namespace="T",
                 command="C",
                 created_at=datetime.datetime.now(timezone.utc) - timedelta(minutes=60),
+                updated_at=datetime.datetime.now(timezone.utc) - timedelta(minutes=60),
                 status="SUCCESS",
                 command_type="INFO",
                 has_parent=True,
@@ -312,6 +316,7 @@ class TestMongoPruner(object):
                 namespace="T",
                 command="T",
                 # created_at=datetime.datetime(2024, 1, 17),
+                updated_at=datetime.datetime(2024, 1, 17),
                 status="SUCCESS",
                 command_type="ACTION",
             )
@@ -363,6 +368,7 @@ class TestMongoPruner(object):
                 namespace="T",
                 command="T",
                 # created_at=datetime.datetime(2024, 1, 17),
+                updated_at=datetime.datetime(2024, 1, 17),
                 status="SUCCESS",
                 command_type="ACTION",
             )
@@ -427,6 +433,7 @@ class TestMissedTempPruner(object):
                 namespace="T",
                 command="T",
                 created_at=datetime.datetime(2024, 1, 17),
+                updated_at=datetime.datetime(2024, 1, 17),
                 status="SUCCESS",
                 command_type="ACTION",
             )
@@ -440,6 +447,7 @@ class TestMissedTempPruner(object):
                 namespace="T",
                 command="T",
                 created_at=datetime.datetime(2024, 1, 17),
+                updated_at=datetime.datetime(2024, 1, 17),
                 status="SUCCESS",
                 command_type="TEMP",
                 has_parent=True,
@@ -459,6 +467,7 @@ class TestMissedTempPruner(object):
                 namespace="T",
                 command="T",
                 created_at=datetime.datetime(2024, 1, 17),
+                updated_at=datetime.datetime(2024, 1, 17),
                 status="IN_PROGRESS",
                 command_type="ACTION",
             )
@@ -472,6 +481,7 @@ class TestMissedTempPruner(object):
                 namespace="T",
                 command="T",
                 created_at=datetime.datetime(2024, 1, 17),
+                updated_at=datetime.datetime(2024, 1, 17),
                 status="SUCCESS",
                 command_type="TEMP",
                 has_parent=True,
@@ -510,6 +520,7 @@ class TestOrphanFile(object):
                 namespace="T",
                 command="T",
                 created_at=datetime.datetime(2024, 1, 17),
+                updated_at=datetime.datetime(2024, 1, 17),
                 status="SUCCESS",
                 command_type="ACTION",
             )
@@ -568,6 +579,7 @@ class TestOrphanFile(object):
                 namespace="T",
                 command="T",
                 created_at=datetime.datetime(2024, 1, 17),
+                updated_at=datetime.datetime(2024, 1, 17),
                 status="SUCCESS",
                 command_type="ACTION",
             )
