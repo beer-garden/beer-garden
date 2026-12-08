@@ -8,6 +8,7 @@ import brewtils.schemas
 from brewtils.models import BaseModel
 from brewtils.schema_parser import SchemaParser
 from bson import ObjectId
+from marshmallow import ValidationError
 
 __all__ = [
     "Request",
@@ -424,7 +425,7 @@ def from_brewtils(model: ModelItem | list, mongoSchema: MongoSchema = None):
             return_dict = getattr(brewtils.schemas, model.__class__.schema)().load(
                 raw_model
             )
-        except Exception:
+        except (TypeError, ValidationError):
             pass
 
     return clean_id(return_dict, to_mongo=True)
