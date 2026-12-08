@@ -18,12 +18,6 @@ import beer_garden.db.api as db
 import beer_garden.files as files
 from beer_garden.errors import NotUniqueException
 
-# @pytest.fixture(autouse=True)
-# def drop():
-#     yield
-#     File.drop_collection()
-#     FileChunk.drop_collection()
-
 
 class TestFileOperations(object):
 
@@ -61,11 +55,6 @@ class TestFileOperations(object):
         file = db.update(file)
 
         yield file
-
-        for chunk in file.chunks.values():
-            db.delete(chunk)
-
-        db.delete(file)
 
     def test_file_create_duplicate_id(self, simple_file):
         try:
