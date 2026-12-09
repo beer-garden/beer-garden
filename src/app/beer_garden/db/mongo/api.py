@@ -682,7 +682,8 @@ def query_unique(model: ModelType, raise_missing=False, **kwargs):
     try:
         return to_brewtils(doc, schema)
     except Exception as ex:
-        logger.error(f"Failed to load {doc}")
+        import json
+        logger.error(f"Failed to load\n{json.dumps(doc, indent=4)}")
         raise ex
 
 
