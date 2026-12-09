@@ -152,7 +152,7 @@ def check_file(file_id: str, upsert: bool = False) -> File:
         else:
             raise NotFoundError(f"Tried to fetch an unsaved file {file_id}")
 
-        db.modify(res, updated_at=datetime.now(timezone.utc))
+        db.modify(res, **{"$set": {"updated_at": datetime.now(timezone.utc)}})
 
     return res
 
@@ -235,9 +235,8 @@ def create_chunk(
 
     # This is starting to get DB-specific, but we want to be sure this is an atomic operation.
     chunk = db.create(chunk)
-    modify = {f"set__chunks__{offset}": chunk.id}
-    file = db.modify(file, **modify)
-    chunk = db.modify(chunk, owner=file.id)
+    file = db.modify(file, **{"$set": {f"chunks.{offset}": chunk.id}})
+    chunk = db.modify(chunk, **{"$set": {"owner": file.id}})
 
     return _safe_build_object(FileStatus, file, chunk, operation_complete=True)
 
@@ -420,10 +419,19 @@ def create_file(
         else:
             file = db.modify(
                 res,
-                **_unroll_object(
-                    file,
-                    ignore=["id", "chunks", "owner", "job", "request", "updated_at"],
-                ),
+                **{
+                    "$set": _unroll_object(
+                        file,
+                        ignore=[
+                            "id",
+                            "chunks",
+                            "owner",
+                            "job",
+                            "request",
+                            "updated_at",
+                        ],
+                    )
+                },
             )
 
         return _safe_build_object(FileStatus, file, operation_complete=True)
@@ -483,7 +491,9 @@ def set_owner(file_id: str, owner_id: str = None, owner_type: str = None) -> Fil
         # Case 1 : New owner has equal or higher priority
         # Case 2 : The old owner is a higher priority than the new one, but it was deleted.
         if new_owner_priority <= old_owner_priority:
-            file = db.modify(file, owner_id=owner_id, owner_type=owner_type)
+            file = db.modify(
+                file, **{"$set": {"owner_id": owner_id, "owner_type": owner_type}}
+            )
 
             for chunk_id in file.chunks.values():
                 chunk = db.query_unique(FileChunk, id=chunk_id)

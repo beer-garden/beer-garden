@@ -189,7 +189,7 @@ class MixedScheduler(object):
         if event.jobstore == "beer_garden":
             try:
                 db_job = db.query_unique(Job, id=event.job_id)
-                db.modify(db_job, inc__skip_count=1)
+                db.modify(db_job, **{"$inc": {"skip_count": 1}})
             except NotFoundException:
                 job, _ = scheduler._sync_scheduler._lookup_job(
                     jobstore_alias=event.jobstore, job_id=event.job_id
@@ -615,22 +615,19 @@ def run_job(job_id, request_template, **kwargs):
             request.id, parent_depth=0, children_depth=0, include_fields=["status"]
         )
 
-        updates = {}
         if request.status == "ERROR":
-            updates["inc__error_count"] = 1
+            db.modify(db_job, **{"$inc": {"error_count": 1}})
             logger.debug(f"{db_job!r} request completed with {request.status} status")
         elif request.status == "CANCELED":
-            updates["inc__canceled_count"] = 1
+            db.modify(db_job, **{"$inc": {"canceled_count": 1}})
             logger.debug(f"{db_job!r} request completed with {request.status} status")
         elif request.status == "SUCCESS":
+            db.modify(db_job, **{"$inc": {"success_count": 1}})
             logger.debug(f"{db_job!r} request completed with SUCCESS status")
-            updates["inc__success_count"] = 1
 
-        if updates != {}:
-            db.modify(db_job, **updates)
     except Exception as ex:
+        db.modify(db_job, **{"$inc": {"error_count": 1}})
         logger.error(f"Error executing {db_job}: {ex}")
-        db.modify(db_job, inc__error_count=1)
 
     # Be a little careful here as the job could have been removed or paused
     job = beer_garden.application.scheduler.get_job(job_id)

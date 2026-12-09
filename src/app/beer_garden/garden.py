@@ -398,7 +398,7 @@ def update_receiving_connections(garden: Garden):
             db.from_brewtils(connection) for connection in garden.receiving_connections
         ]
 
-        return db.modify(garden, **updates)
+        return db.modify(garden, **{"$set": updates})
 
     return garden
 
@@ -981,7 +981,7 @@ def load_garden_config(garden: Garden = None, garden_name: str = None):
     for connection in garden.receiving_connections:
         updates["receiving_connections"].append(db.from_brewtils(connection))
 
-    return db.modify(garden, **updates)
+    return db.modify(garden, **{"$set": updates})
 
 
 def rescan(sync_gardens: bool = False):

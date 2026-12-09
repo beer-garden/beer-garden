@@ -62,19 +62,6 @@ def data_cleanup():
             db.drop_collection(schema_class.collection)
 
 
-# @pytest.fixture
-# def clear_collections():
-#     yield
-#     for schema in beer_garden.db.mongo.schema.__all__:
-#         schema_class = getattr(beer_garden.db.mongo.schema, schema)
-#         if isinstance(schema_class, beer_garden.db.mongo.schema.MongoSchema):
-#             if schema_class.collection is not None:
-#                 beer_garden.db.mongo.api.get_db()[schema_class.collection].delete_many({})
-
-#     beer_garden.db.mongo.api.get_db()["fs.files"].delete_many({})
-#     beer_garden.db.mongo.api.get_db()["fs.chunks"].delete_many({})
-
-
 @pytest.fixture(scope="module")
 def local_garden_name():
     return "somegarden"

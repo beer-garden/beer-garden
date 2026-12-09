@@ -392,7 +392,7 @@ def update_system(
         The updated System
 
     """
-    updates = {}
+    updates = {"$push": {}, "$set": {}}
     system = system or db.query_unique(System, id=system_id)
 
     if commands is not None:
@@ -401,7 +401,7 @@ def update_system(
 
         mongo_commands = [db.from_brewtils(command) for command in commands]
 
-        updates["commands"] = mongo_commands
+        updates["$set"]["commands"] = mongo_commands
 
     if new_commands is not None:
         for command in new_commands:
@@ -417,36 +417,38 @@ def update_system(
                 f"System {system} already exists with different commands"
             )
 
-        updates["commands"] = [db.from_brewtils(command) for command in new_commands]
+        updates["$set"]["commands"] = [
+            db.from_brewtils(command) for command in new_commands
+        ]
 
     # If we set an attribute to None mongoengine marks that attribute for deletion
     # That's why we explicitly test each of these
     if description is not None:
-        updates["description"] = description
+        updates["$set"]["description"] = description
 
     if display_name is not None:
-        updates["display_name"] = display_name
+        updates["$set"]["display_name"] = display_name
 
     if icon_name is not None:
-        updates["icon_name"] = icon_name
+        updates["$set"]["icon_name"] = icon_name
 
     if template is not None:
-        updates["template"] = template
+        updates["$set"]["template"] = template
 
     if groups is not None:
-        updates["groups"] = groups
+        updates["$set"]["groups"] = groups
 
     if requires is not None:
-        updates["requires"] = requires
+        updates["$set"]["requires"] = requires
 
     if requires_timeout is not None:
-        updates["requires_timeout"] = requires_timeout
+        updates["$set"]["requires_timeout"] = requires_timeout
 
     if metadata:
         metadata_update = copy.deepcopy(system.metadata)
         metadata_update.update(metadata)
 
-        updates["metadata"] = metadata_update
+        updates["$set"]["metadata"] = metadata_update
 
     if instances is not None:
         if -1 < system.max_instances < len(instances):
@@ -458,7 +460,7 @@ def update_system(
         new_instances = []
         for instance in instances:
             new_instances.append(db.from_brewtils(instance))
-        updates["instances"] = new_instances
+        updates["$set"]["instances"] = new_instances
 
     if add_instances:
         if -1 < system.max_instances < len(system.instances) + len(add_instances):
@@ -467,7 +469,7 @@ def update_system(
                 f"the system instance limit of {system.max_instances}"
             )
 
-        updates["push_all__instances"] = []
+        updates["$push"]["instances"] = {"$each": []}
         instance_names = system.instance_names
 
         for instance in add_instances:
@@ -477,13 +479,13 @@ def update_system(
                     "instance names"
                 )
 
-            updates["push_all__instances"].append(
+            updates["$push"]["instances"]["$each"].append(
                 db.from_brewtils(clean_instance(instance))
             )
 
     system = db.modify(system, **updates)
 
-    if "commands" in updates or "push_all__instances" in updates:
+    if "commands" in updates["$set"] or "instances" in updates["$push"]:
         update_system_topics(system)
 
     # Also need to let the routing module know
@@ -800,7 +802,7 @@ def remove_instance(
     Returns:
         The deleted Instance
     """
-    system = db.modify(system, pull__instances=instance)
+    system = db.modify(system, **{"$pull": {"instances": instance}})
 
     update_system_topics(system)
 
@@ -823,7 +825,7 @@ def check_dead_runners() -> None:
                     system,
                     query={"instances__metadata__runner_id": runner.id},
                     **{
-                        "set__instances__S__status": "ERROR",
+                        "$set": {"instances.$[].status": "ERROR"},
                     },
                 )
                 publish(

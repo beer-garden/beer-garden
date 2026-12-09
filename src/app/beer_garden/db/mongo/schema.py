@@ -55,6 +55,7 @@ ModelItem = Union[
     brewtils.models.Role,
     brewtils.models.User,
     brewtils.models.UserToken,
+    dict,
 ]
 
 
@@ -406,11 +407,24 @@ def from_brewtils(model: ModelItem | list, mongoSchema: MongoSchema = None):
     if model is None:
         return None
 
-    if mongoSchema is None:
-        mongoSchema = get_collection_schema(model)
+    if isinstance(model, dict):
+        for key, value in model.items():
+            if (
+                isinstance(value, dict)
+                or isinstance(value, list)
+                or isinstance(value, BaseModel)
+            ):
+                model[key] = from_brewtils(value)
+            return model
 
     if isinstance(model, list):
         return [from_brewtils(value, mongoSchema) for value in model]
+
+    if not isinstance(model, BaseModel):
+        return model
+
+    if mongoSchema is None:
+        mongoSchema = get_collection_schema(model)
 
     return_dict = model
 

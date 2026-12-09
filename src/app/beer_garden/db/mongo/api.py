@@ -730,43 +730,11 @@ def create(obj: ModelItem) -> ModelItem:
 
 
 def _modify_updates(**kwargs):
-    push_values = {}
-    pull_values = {}
-    inc_values = {}
-    set_values = {}
-    for key in kwargs:
-        if isinstance(kwargs[key], list):
-            values = []
-            for value in kwargs[key]:
-                if isinstance(value, BaseModel):
-                    values.append(from_brewtils(value))
-                else:
-                    values.append(value)
-            kwargs[key] = values
-        elif isinstance(kwargs[key], BaseModel):
-            kwargs[key] = from_brewtils(kwargs[key])
-        new_key = key.replace("__", ".").replace(".S.", ".$[].")
-
-        if new_key.startswith("inc."):
-            new_key = new_key.replace("inc.", "", 1)
-            inc_values[new_key] = kwargs[key]
-        elif new_key.startswith("pull."):
-            new_key = new_key.replace("pull.", "", 1)
-            pull_values[new_key] = kwargs[key]
-        elif new_key.startswith("push.all."):
-            new_key = new_key.replace("push.all.", "", 1)
-            push_values[new_key] = {"$each": kwargs[key]}
-        elif new_key.startswith("set."):
-            new_key = new_key.replace("set.", "", 1)
-            set_values[new_key] = kwargs[key]
-        else:
-            set_values[new_key] = kwargs[key]
-
     return {
-        "$set": set_values,
-        "$push": push_values,
-        "$inc": inc_values,
-        "$pull": pull_values,
+        "$set": kwargs.get("$set", {}),
+        "$push": kwargs.get("$push", {}),
+        "$inc": kwargs.get("$inc", {}),
+        "$pull": kwargs.get("$pull", {}),
     }
 
 

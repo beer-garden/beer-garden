@@ -468,7 +468,7 @@ def sync_topics_batch():
 
 
 def increase_publish_count(topic: Topic):
-    return db.modify(topic, inc__publisher_count=1)
+    return db.modify(topic, **{"$inc": {"publisher_count": 1}})
 
 
 def increase_consumer_count(topic: Topic, subscriber: Subscriber):

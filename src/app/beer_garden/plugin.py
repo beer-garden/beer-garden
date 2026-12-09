@@ -88,11 +88,13 @@ def initialize(
         system,
         query={"instances__name": instance.name},
         **{
-            "set__instances__S__status": "INITIALIZING",
-            "set__instances__S__status_info": instance.status_info,
-            "set__instances__S__metadata__runner_id": runner_id,
-            "set__instances__S__queue_type": queue_spec["queue_type"],
-            "set__instances__S__queue_info": queue_spec["queue_info"],
+            "$set": {
+                "instances.$[].status": "INITIALIZING",
+                "instances.$[].status_info": instance.status_info,
+                "instances.$[].metadata.runner_id": runner_id,
+                "instances.$[].queue_type": queue_spec["queue_type"],
+                "instances.$[].queue_info": queue_spec["queue_info"],
+            },
         },
     )
 
@@ -251,7 +253,7 @@ def update(
     updates = {}
 
     if new_status:
-        updates["set__instances__S__status"] = new_status
+        updates["instances.$[].status"] = new_status
 
         if new_status == "STOPPED":
             lpm.update(instance_id=instance_id, restart=False, stopped=True)
@@ -261,14 +263,16 @@ def update(
             instance.status, max_history=config.get("plugin.status_history")
         )
 
-        updates["set__instances__S__status_info"] = instance.status_info
+        updates["instances.$[].status_info"] = instance.status_info
 
     if metadata:
         metadata_update = dict(instance.metadata)
         metadata_update.update(metadata)
-        updates["set__instances__S__metadata"] = metadata_update
+        updates["instances.$[].metadata"] = metadata_update
 
-    system = db.modify(system, query={"instances__name": instance.name}, **updates)
+    system = db.modify(
+        system, raw_query={"instances.name": instance.name}, **{"$set": updates}
+    )
 
     instance = system.get_instance_by_name(instance.name)
 
@@ -340,7 +344,7 @@ def heartbeat(
     system = db.modify(
         system,
         query={"instances__name": instance.name},
-        set__instances__S__status_info=instance.status_info,
+        **{"$set": {"instances.$[].status_info": instance.status_info}},
     )
 
     return system.get_instance_by_name(instance.name)
