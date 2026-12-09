@@ -679,12 +679,7 @@ def query_unique(model: ModelType, raise_missing=False, **kwargs):
     if doc is None and raise_missing:
         raise NotFoundException
 
-    try:
-        return to_brewtils(doc, schema)
-    except Exception as ex:
-        import json
-        logger.error(f"Failed to load\n{json.dumps(doc, indent=4)}")
-        raise ex
+    return to_brewtils(doc, schema)
 
 
 async def async_create(obj: ModelItem) -> ModelItem:
