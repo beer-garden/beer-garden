@@ -1,4 +1,7 @@
 # -*- coding: utf-8 -*-
+from pathlib import Path
+
+from brewtils.errors import NotFoundError
 from brewtils.models import Operation, Permissions
 
 from beer_garden.api.http.handlers import AuthorizationHandler
@@ -114,14 +117,14 @@ class PluginDirectoryAPI(AuthorizationHandler):
         ---
         summary: Delete a specific folder
         parameters:
-          - name: role_id
+          - name: path
             in: path
             required: true
             description: The path
             type: string
         responses:
           204:
-            description: Role has been successfully deleted
+            description: Path has been successfully deleted
           404:
             description: Resource does not exist
             content:
@@ -141,6 +144,10 @@ class PluginDirectoryAPI(AuthorizationHandler):
         """
         self.minimum_permission = Permissions.GARDEN_ADMIN.name
         self.verify_user_global_permission()
+        target = Path(path)
+        if not target.exists():
+            raise NotFoundError
+
         await self.process_operation(
             Operation(
                 operation_type="DIRECTORY_DELETE",

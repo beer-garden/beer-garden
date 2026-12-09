@@ -23,7 +23,6 @@ import RequestItemCard from "./components/RequestItemCard";
 import AboutIndex from "./layouts/AboutIndex";
 import GardenDashboard from "./layouts/Dashboard";
 import JobIndex from "./layouts/JobIndex";
-import PluginDirectoryIndex from "./layouts/PluginDirectoryIndex";
 import RequestIndex from "./layouts/RequestIndex";
 import RequestView from "./layouts/RequestView";
 import RoleIndex from "./layouts/RoleIndex";
@@ -579,10 +578,6 @@ function App() {
   componentMap.set(
     "Users",
     <UserIndex config={config} tourStepsRef={tourStepsRef} />,
-  );
-  componentMap.set(
-    "Folders",
-    <PluginDirectoryIndex config={config} tourStepsRef={tourStepsRef} />,
   );
   componentMap.set("Swagger", <Swagger />);
 
