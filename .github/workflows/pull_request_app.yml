@@ -396,8 +396,12 @@ jobs:
         run: sleep 60s
         shell: bash
 
-      - name: Grab logs from Beer-Garden
+      - name: Grab End logs from Beer-Garden
         run: BG='unstable' docker compose logs --tail 100 beer-garden
+        working-directory: ./docker/docker-compose
+
+      - name: Grab Start logs from Beer-Garden
+        run: BG='unstable' docker compose logs beer-garden 2>&1 | head -n 100
         working-directory: ./docker/docker-compose
 
       - name: Check If Beer Garden is Operational
