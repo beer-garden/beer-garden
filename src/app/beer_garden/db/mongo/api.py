@@ -540,11 +540,7 @@ def update_one(
     get_db()[collection].update_one(filter=raw_query, update=update)
 
     if reload_model:
-        try:
-            return query_unique(collection, raw_query=raw_query)
-        except Exception as ex:
-            logger.error(f"Failed Query Unique={collection}, raw_query={raw_query}")
-            raise ex
+        return query_unique(collection, raw_query=raw_query)
 
 
 async def async_update(update: ModelType) -> Optional[ModelItem]:
@@ -683,7 +679,11 @@ def query_unique(model: ModelType, raise_missing=False, **kwargs):
     if doc is None and raise_missing:
         raise NotFoundException
 
-    return to_brewtils(doc, schema)
+    try:
+        return to_brewtils(doc, schema)
+    except Exception as ex:
+        logger.error(f"Failed to load {doc}")
+        raise ex
 
 
 async def async_create(obj: ModelItem) -> ModelItem:
