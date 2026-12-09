@@ -540,7 +540,11 @@ def update_one(
     get_db()[collection].update_one(filter=raw_query, update=update)
 
     if reload_model:
-        return query_unique(collection, raw_query=raw_query)
+        try:
+            return query_unique(collection, raw_query=raw_query)
+        except Exception as ex:
+            logger.error(f"Failed Query Unique={collection}, raw_query={raw_query}")
+            raise ex
 
 
 async def async_update(update: ModelType) -> Optional[ModelItem]:

@@ -469,7 +469,6 @@ def update_system(
                 f"the system instance limit of {system.max_instances}"
             )
 
-        updates["$push"]["instances"] = {"$each": []}
         instance_names = system.instance_names
 
         for instance in add_instances:
@@ -478,6 +477,9 @@ def update_system(
                     f"Unable to add Instance {instance} to System {system}: Duplicate "
                     "instance names"
                 )
+
+            if "instances" not in updates["$push"]:
+                updates["$push"]["instances"] = {"$each": []}
 
             updates["$push"]["instances"]["$each"].append(
                 db.from_brewtils(clean_instance(instance))

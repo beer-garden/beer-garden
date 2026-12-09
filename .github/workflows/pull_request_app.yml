@@ -321,7 +321,7 @@ jobs:
 
   Local-Plugin-Testing:
     runs-on: ${{ matrix.os }}
-    needs: PyTest
+    # needs: PyTest
 
     strategy:
       matrix:
