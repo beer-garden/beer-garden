@@ -428,10 +428,12 @@ jobs:
         working-directory: ./test/integration
 
       - name: Grab End logs from Beer-Garden
+        if: failure()
         run: BG='unstable' docker compose logs --tail 100 beer-garden
         working-directory: ./docker/docker-compose
 
       - name: Grab Start logs from Beer-Garden
+        if: failure()
         run: BG='unstable' docker compose logs beer-garden 2>&1 | head -n 300
         working-directory: ./docker/docker-compose
 
