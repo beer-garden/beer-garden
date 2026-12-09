@@ -70,12 +70,12 @@ def remove_topic(
         if topic_id:
             topics = db.query(
                 Topic,
-                filter_params={"id": topic_id},
+                raw_query={"id": topic_id},
             )
         elif topic_name:
             topics = db.query(
                 Topic,
-                filter_params={"name": topic_name},
+                raw_query={"name": topic_name},
             )
 
         if topics:

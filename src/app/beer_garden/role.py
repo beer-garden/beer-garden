@@ -155,7 +155,7 @@ def rescan():
         updated_roles.append(role.name)
 
     for missing_role in db.query(
-        Role, filter_params={"file_generated": True, "name__nin": updated_roles}
+        Role, raw_query={"file_generated": True, "name": {"$nin": updated_roles}}
     ):
         delete_role(missing_role)
 

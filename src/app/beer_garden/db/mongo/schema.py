@@ -415,13 +415,13 @@ def from_brewtils(model: ModelItem | list, mongoSchema: MongoSchema = None):
                 or isinstance(value, BaseModel)
             ):
                 model[key] = from_brewtils(value)
-            return model
+        return clean_id(model, to_mongo=True)
 
     if isinstance(model, list):
         return [from_brewtils(value, mongoSchema) for value in model]
 
     if not isinstance(model, BaseModel):
-        return model
+        return clean_id(model, to_mongo=True)
 
     if mongoSchema is None:
         mongoSchema = get_collection_schema(model)
@@ -430,7 +430,7 @@ def from_brewtils(model: ModelItem | list, mongoSchema: MongoSchema = None):
 
     # Convert over to raw dictionary and convert back to ensure datetime fields
     # are mapped properly for mongo
-    if mongoSchema and mongoSchema.mongo_schema is not None:
+    if mongoSchema is not None and mongoSchema.mongo_schema is not None:
         raw_model = mongoSchema.mongo_schema.dump(model)
         return_dict = mongoSchema.mongo_schema.load(raw_model)
     else:

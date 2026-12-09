@@ -457,8 +457,8 @@ async def update_async(
         The updated Instance
     """
 
-    query = {"instances._id": ObjectId(instance_id)}
-    projection = {"instances.$": 1, "_id": 0}
+    query = {"instances.id": instance_id}
+    projection = {"instances": {"$elemMatch": {"id": instance_id}}, "_id": 0}
     update = {}
     push = {}
 
@@ -485,7 +485,7 @@ async def update_async(
         system = await db.async_query_unique(
             System,
             raw_query={
-                "instances._id": ObjectId(instance.id),
+                "instances.id": instance.id,
                 "local": True,
             },
         )
@@ -498,7 +498,7 @@ async def update_async(
 async def heartbeat_async(
     instance_id: str = None, instance: Instance = None, system: System = None, **_
 ) -> dict:
-    query = {"instances._id": ObjectId(instance_id)}
+    query = {"instances.id": instance_id}
     projection = {"instances.$": 1, "_id": 0}
 
     system = await db.async_query_unique(System, raw_query=query, projection=projection)
@@ -611,11 +611,13 @@ def _from_kwargs(
             system = db.query_unique(System, raise_missing=True, id=system_id)
         elif instance:
             system = db.query_unique(
-                System, raise_missing=True, instances__contains=instance
+                System,
+                raise_missing=True,
+                raw_query={"instances": {"$elemMatch": instance}},
             )
         elif instance_id:
             system = db.query_unique(
-                System, raise_missing=True, instances__id=instance_id
+                System, raise_missing=True, raw_query={"instances.id": instance_id}
             )
         else:
             raise NotFoundException("Unable to find System")
@@ -709,7 +711,7 @@ class StatusMonitor(StoppableThread):
         """Update instance status if necessary"""
 
         for system in db.query(
-            System, filter_params={"local": True}, include_fields=["instances"]
+            System, raw_query={"local": True}, include_fields=["instances"]
         ):
             for instance in system.instances:
                 if self.stopped():

@@ -624,9 +624,7 @@ class RequestValidator(object):
 
 def get_request_children(request, max_depth=1, **kwargs):
 
-    request.children = db.query(
-        Request, filter_params={"parent_id": request.id}, **kwargs
-    )
+    request.children = db.query(Request, raw_query={"parent_id": request.id}, **kwargs)
 
     if max_depth != 0:
         if request.children:
@@ -734,19 +732,19 @@ def determine_latest_system_version(request: Request):
     if request.system_version and request.system_version.lower() != "latest":
         return request
 
-    filter_criteria = {"name": request.system}
+    raw_query = {"name": request.system}
 
     if request.instance_name:
-        filter_criteria["instances__name"] = request.instance_name
+        raw_query["instances.name"] = request.instance_name
 
     if request.namespace:
-        filter_criteria["namespace"] = request.namespace
+        raw_query["namespace"] = request.namespace
     else:
-        filter_criteria["namespace"] = config.get("garden.name")
+        raw_query["namespace"] = config.get("garden.name")
 
     systems = db.query(
         System,
-        filter_params=filter_criteria,
+        raw_query=raw_query,
     )
 
     if systems:
@@ -1822,15 +1820,17 @@ def clean_command_type_temp(request: Request, is_remote: bool):
         # is completed
         request.children = db.query(
             Request,
-            filter_params={
+            raw_query={
                 "parent_id": request.id,
                 "command_type": "TEMP",
-                "status__in": [
-                    "INVALID",
-                    "CANCELED",
-                    "ERROR",
-                    "SUCCESS",
-                ],
+                "status": {
+                    "$in": [
+                        "INVALID",
+                        "CANCELED",
+                        "ERROR",
+                        "SUCCESS",
+                    ]
+                },
             },
         )
 
@@ -1855,7 +1855,7 @@ def cancel_request_children(request: Request):
     Args:
         request (Request): Parent Request
     """
-    request.children = db.query(Request, filter_params={"parent_id": request.id})
+    request.children = db.query(Request, raw_query={"parent_id": request.id})
 
     for child in request.children:
         if child.status in [

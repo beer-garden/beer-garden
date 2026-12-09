@@ -372,7 +372,8 @@ def _query_variables(model_class: ModelType, **kwargs):
     # Not Needed at this level
     kwargs.pop("serialize_kwargs", None)
 
-    raw_query = kwargs.pop("raw_query", None)
+    raw_query = from_brewtils(kwargs.pop("raw_query", None))
+
     filter_params = kwargs.pop("filter_params", None)
 
     include_fields = kwargs.pop("include_fields", None)
@@ -535,6 +536,7 @@ def update_one(
     if not isinstance(collection, str):
         schema = get_collection_schema(collection)
         collection = schema.collection
+
     get_db()[collection].update_one(filter=raw_query, update=update)
 
     if reload_model:
@@ -731,10 +733,10 @@ def create(obj: ModelItem) -> ModelItem:
 
 def _modify_updates(**kwargs):
     return {
-        "$set": kwargs.get("$set", {}),
-        "$push": kwargs.get("$push", {}),
-        "$inc": kwargs.get("$inc", {}),
-        "$pull": kwargs.get("$pull", {}),
+        "$set": from_brewtils(kwargs.get("$set", {})),
+        "$push": from_brewtils(kwargs.get("$push", {})),
+        "$inc": from_brewtils(kwargs.get("$inc", {})),
+        "$pull": from_brewtils(kwargs.get("$pull", {})),
     }
 
 
