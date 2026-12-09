@@ -400,10 +400,6 @@ jobs:
         run: BG='unstable' docker compose logs --tail 100 beer-garden
         working-directory: ./docker/docker-compose
 
-      - name: Grab Start logs from Beer-Garden
-        run: BG='unstable' docker compose logs beer-garden 2>&1 | head -n 100
-        working-directory: ./docker/docker-compose
-
       - name: Check If Beer Garden is Operational
         uses: nick-invision/retry@v2
         with:
@@ -431,9 +427,12 @@ jobs:
         run: python3 -m pytest local_plugins/
         working-directory: ./test/integration
 
-      - name: Grab logs from Beer-Garden
-        if: always()
-        run: BG='unstable' docker compose logs --tail 1000 beer-garden
+      - name: Grab End logs from Beer-Garden
+        run: BG='unstable' docker compose logs --tail 100 beer-garden
+        working-directory: ./docker/docker-compose
+
+      - name: Grab Start logs from Beer-Garden
+        run: BG='unstable' docker compose logs beer-garden 2>&1 | head -n 300
         working-directory: ./docker/docker-compose
 
       - name: Shutdown Docker Containers
