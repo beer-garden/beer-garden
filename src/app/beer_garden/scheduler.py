@@ -705,7 +705,7 @@ def create_jobs(jobs: List[Job]) -> dict:
     for job in jobs:
         try:
             clean_job(job)
-            if job.id and db.query(Job, raw_query={"id": job.id}):
+            if job.id and db.query(Job, id=job.id):
                 updated.append(update_job(job))
                 logger.info(f"Scheduler job updated: {job}")
             else:
