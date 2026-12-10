@@ -238,6 +238,9 @@ def clean_instance(instance: Instance) -> Instance:
 
     if instance.id is None:
         instance.id = str(ObjectId())
+        logger.error(f"Instance {instance.name} add ID {instance.id}")
+    else:
+        logger.error(f"Instance {instance.name} already has ID {instance.id}")
 
     if instance.status not in Instance.INSTANCE_STATUSES:
         raise ModelValidationError(

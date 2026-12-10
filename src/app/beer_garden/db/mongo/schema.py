@@ -345,7 +345,9 @@ def clean_id(doc, to_mongo=False):
                 if "uuid" in doc and isinstance(doc["uuid"], UUID):
                     doc["uuid"] = str(doc["uuid"])
             else:
-                if "_id" in doc and isinstance(doc["_id"], ObjectId):
+                if "_id" in doc and (
+                    isinstance(doc["_id"], ObjectId) or isinstance(doc["_id"], str)
+                ):
                     doc["id"] = str(doc["_id"])
                     del doc["_id"]
 
@@ -420,7 +422,7 @@ def from_brewtils(model: ModelItem | list, mongoSchema: MongoSchema = None):
                 or isinstance(value, BaseModel)
             ):
                 model[key] = from_brewtils(value)
-        return clean_id(model, to_mongo=True)
+        return model
 
     if isinstance(model, list):
         return [from_brewtils(value, mongoSchema) for value in model]
@@ -447,4 +449,6 @@ def from_brewtils(model: ModelItem | list, mongoSchema: MongoSchema = None):
         except (TypeError, ValidationError):
             pass
 
-    return clean_id(return_dict, to_mongo=True)
+    if mongoSchema:
+        return clean_id(return_dict, to_mongo=True)
+    return return_dict

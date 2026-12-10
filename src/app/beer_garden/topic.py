@@ -70,7 +70,7 @@ def remove_topic(
         if topic_id:
             topics = db.query(
                 Topic,
-                raw_query={"id": topic_id},
+                id=topic_id,
             )
         elif topic_name:
             topics = db.query(

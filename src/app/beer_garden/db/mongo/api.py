@@ -512,7 +512,8 @@ async def async_update_one(
     await async_get_db()[collection].update_one(filter=raw_query, update=update)
 
     if reload_model:
-        return await async_query_unique(collection, raw_query=raw_query)
+        updated_model = await async_query_unique(collection, raw_query=raw_query)
+        return updated_model
 
 
 def update_one(

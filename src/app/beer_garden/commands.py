@@ -29,7 +29,8 @@ def get_command(system_id: str, command_name: str) -> Command:
     system = db.query_unique(
         System,
         raise_missing=True,
-        raw_query={"id": system_id, "commands.display_name": command_name},
+        id=system_id,
+        raw_query={"commands.display_name": command_name},
     )
 
     for command in system.commands:
