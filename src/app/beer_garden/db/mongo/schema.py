@@ -397,9 +397,9 @@ def to_brewtils(doc: dict | list, mongoSchema: MongoSchema):
             return model
         except Exception as ex:
 
-            import json
+            from bson.json_util import dumps
 
-            logger.error(f"Failed to load\n{json.dumps(clean_model, indent=4)}")
+            logger.error(f"Failed to load\n{dumps(clean_model, indent=4)}")
 
             logger.error(ex)
             raise ex
