@@ -115,7 +115,7 @@ class PluginDirectoryAPI(AuthorizationHandler):
     async def delete(self, path):
         """
         ---
-        summary: Delete a specific folder
+        summary: Delete a specific file or folder
         parameters:
           - name: path
             in: path
@@ -159,3 +159,51 @@ class PluginDirectoryAPI(AuthorizationHandler):
         )
 
         self.set_status(204)
+
+
+class PluginDirectoryCopyAPI(AuthorizationHandler):
+    async def get(self, path):
+        """
+        ---
+        summary: Copy a file or directory into same directory specified by path
+        parameters:
+          - name: path
+            in: path
+            required: true
+            description: The path
+            type: string
+        responses:
+          201:
+            description: Path has been successfully copied
+          404:
+            description: Resource does not exist
+            content:
+              text/plain:
+                schema:
+                  type: 'string'
+                example: Resource does not exist
+          50x:
+            description: Server Exception
+            content:
+              text/plain:
+                schema:
+                  type: 'string'
+                example: Server Exception
+        tags:
+          - Directory
+        """
+        self.minimum_permission = Permissions.GARDEN_ADMIN.name
+        self.verify_user_global_permission()
+
+        response = await self.process_operation(
+            Operation(
+                operation_type="DIRECTORY_DUPLICATE",
+                kwargs={
+                    "path": path,
+                },
+            )
+        )
+
+        self.set_status(201)
+        self.set_header("Content-Type", "application/json; charset=UTF-8")
+        self.write(response)

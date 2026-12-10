@@ -3,6 +3,8 @@ import os
 import shutil
 from pathlib import Path
 
+from brewtils.errors import NotFoundError
+
 import beer_garden.config as config
 
 logger = logging.getLogger(__name__)
@@ -34,24 +36,38 @@ def delete_folder_file(path: str):
     if target.exists():
         if target.is_file():
             os.remove(target)
-            return str(target)
+            return {"name": str(target)}
         if target.is_dir():
             shutil.rmtree(target)
-            return str(target)
+            return {"name": str(target)}
 
 
-# def delete_file_directory(path: str):
-#     """Delete a file"""
-#     target = Path(path)
-#     if target.exists() and target.is_file():
-#         os.remove(target)
+def duplicate_folder_file(path: str):
+    """Duplicate a file or folder giving it a unique name"""
+    src = Path(path)
 
+    if not src.exists():
+        raise NotFoundError(f"Unable to find file or folder named {src}")
 
-# def delete_plugin_directory(path: str):
-#     """Recusively delete a directory"""
-#     target = Path(path)
-#     if target.exists() and target.is_dir():
-#         shutil.rmtree(target)
+    dest = src
+    counter = 1
+
+    while dest.exists():
+        dest = src.with_name(f"{src.stem}_{counter}{src.suffix}")
+        counter += 1
+
+    if src.is_dir():
+        shutil.copytree(src, dest)
+    else:
+        shutil.copy2(src, dest)
+
+    return {
+        "name": dest.name,
+        "isDir": dest.is_dir(),
+        "size": dest.stat().st_size,
+        "path": str(dest),
+        "modified_timestamp": dest.stat().st_mtime,
+    }
 
 
 def get_folder_directory(path: str):

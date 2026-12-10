@@ -2,6 +2,7 @@ import {
   faClone,
   faFileLines,
   faFolder,
+  faPlus,
   faTrashCan,
   faXmark,
 } from "@fortawesome/free-solid-svg-icons";
@@ -15,17 +16,24 @@ import {
   DialogTitle,
   Grid,
   Link,
+  Stack,
 } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Config, FolderData, FolderFile } from "../models/models";
 import { useConfirmDialog } from "../providers/ConfirmDialogProvider";
 import { useSnackbar } from "../providers/SnackbarProvider";
-import { DeleteFolderFile, GetFolder } from "../services/folder_service";
+import {
+  CopyFolderFile,
+  DeleteFolderFile,
+  GetFolder,
+} from "../services/folder_service";
 import { checkPermission } from "../services/permission_service";
 import { FAIcon } from "../services/util_service";
 import AccessButton from "./AccessButton";
 import EnhancedTable from "./EnhancedTable/components/EnhancedTable";
+import PluginFileManagerFile from "./PluginFileManagerFile";
+import PluginFileManagerFolder from "./PluginFileManagerFolder";
 
 function PluginFileManager({
   config,
@@ -43,6 +51,10 @@ function PluginFileManager({
   const [folder, setFolder] = useState<string>("");
   const [files, setFiles] = useState<Array<FolderFile>>([]);
   const [loading, setLoading] = useState(false);
+
+  const [fileDialogVisible, setFileDialogVisible] = useState<boolean>(false);
+  const [folderDialogVisible, setFolderDialogVisible] =
+    useState<boolean>(false);
 
   const path = useRef<string | undefined>(folderPath);
 
@@ -84,7 +96,45 @@ function PluginFileManager({
     }
   }, [isVisible]);
 
+  function handleCreateFile() {
+    //Get current directory
+    //folder
+    //now open a dialog passing the current directory
+    //Prompt for a name
+    //Need to display a text area and submit and cancel
+    setFileDialogVisible(true);
+  }
+
+  function handleCreateFolder() {
+    //Get current directory
+    //folder
+    //now open a dialog passing the current directory
+    // Prompt for a name and that's it plus the buttons
+    setFolderDialogVisible(true);
+  }
+
   function PluginFileManagerTable() {
+    function handleDuplicateFolderFile(folderFile: FolderFile) {
+      CopyFolderFile(folderFile.path)
+        .then((newFile) => {
+          showSnackbar({
+            severity: "info",
+            summary: `Copied ${folderFile.isDir ? "Folder" : "File"}`,
+            detail: `Copied ${folderFile.name} to ${newFile.name}`,
+            life: 3000,
+          });
+          loadFolder();
+        })
+        .catch((error: any) => {
+          showSnackbar({
+            severity: "error",
+            summary: "Error",
+            detail: `Error copying ${folderFile.isDir ? "Folder" : "File"}: ${error}`,
+            life: 3000,
+          });
+        });
+    }
+
     function handleDeleteFolderFile(folderFile: FolderFile) {
       showConfirmDialog({
         accept: () => {
@@ -105,7 +155,7 @@ function PluginFileManager({
                 showSnackbar({
                   severity: "error",
                   summary: "Error",
-                  detail: `Error deleting the folder: ${error}`,
+                  detail: `Error deleting ${folderFile.isDir ? "Folder" : "File"}: ${error}`,
                   life: 3000,
                 });
               });
@@ -165,7 +215,7 @@ function PluginFileManager({
                 data-testid={`duplicate-btn-${folderFile.name}`}
                 aria-label={`Duplicate ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
                 tooltip={`Duplicate ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
-                onClick={() => handleDeleteFolderFile(folderFile)}
+                onClick={() => handleDuplicateFolderFile(folderFile)}
               >
                 <FontAwesomeIcon icon={faClone} />
               </AccessButton>
@@ -233,47 +283,77 @@ function PluginFileManager({
   }
 
   return (
-    <Dialog
-      data-testid="folder-dialog"
-      open={isVisible}
-      onClose={onClose}
-      fullWidth={true}
-      maxWidth="md"
-      aria-labelledby="folder-dialog-title"
-    >
-      <DialogTitle id="folder-dialog-title">
-        <Grid container>
-          <Grid size="grow">
-            <span>Plugin File Manager</span>
+    <>
+      <Dialog
+        data-testid="folder-dialog"
+        open={isVisible}
+        onClose={onClose}
+        fullWidth={true}
+        maxWidth="md"
+        aria-labelledby="folder-dialog-title"
+      >
+        <DialogTitle id="folder-dialog-title">
+          <Grid container>
+            <Grid size="grow">
+              <span>Plugin File Manager</span>
+            </Grid>
+            <Grid>
+              <AccessButton
+                sx={{ mr: 2 }}
+                onClick={onClose}
+                aria-label="Close folder dialog"
+              >
+                <FontAwesomeIcon icon={faXmark} />
+              </AccessButton>
+            </Grid>
           </Grid>
-          <Grid>
-            <AccessButton
-              sx={{ mr: 2 }}
-              onClick={onClose}
-              aria-label="Close folder dialog"
-            >
-              <FontAwesomeIcon icon={faXmark} />
-            </AccessButton>
-          </Grid>
-        </Grid>
-      </DialogTitle>
-      <DialogContent dividers>
-        <Breadcrumbs sx={{ pb: 1, width: "fit-content" }}>
-          {getBreadcrumbs(folder).map((segment) => (
-            <Link
-              component="button"
-              onClick={() => {
-                path.current = segment.fullPath;
-                loadFolder();
-              }}
-            >
-              {segment.name}
-            </Link>
-          ))}
-        </Breadcrumbs>
-        <PluginFileManagerTable />
-      </DialogContent>
-    </Dialog>
+        </DialogTitle>
+        <DialogContent dividers>
+          <Stack direction="row">
+            <Breadcrumbs sx={{ pb: 1, width: "fit-content" }}>
+              {getBreadcrumbs(folder).map((segment) => (
+                <Link
+                  component="button"
+                  onClick={() => {
+                    path.current = segment.fullPath;
+                    loadFolder();
+                  }}
+                >
+                  {segment.name}
+                </Link>
+              ))}
+            </Breadcrumbs>
+            <ButtonGroup sx={{ ml: "auto" }}>
+              <AccessButton
+                onClick={() => handleCreateFile()}
+                aria-label="Create File"
+              >
+                <FAIcon icon={faPlus} sx={{ mr: 1 }} /> File
+              </AccessButton>
+              <AccessButton
+                onClick={() => handleCreateFolder()}
+                aria-label="Create Folder"
+              >
+                <FAIcon icon={faPlus} sx={{ mr: 1 }} /> Folder
+              </AccessButton>
+            </ButtonGroup>
+          </Stack>
+          <PluginFileManagerTable />
+        </DialogContent>
+      </Dialog>
+
+      <PluginFileManagerFile
+        folderPath={folder}
+        isVisible={fileDialogVisible}
+        onClose={() => setFileDialogVisible(false)}
+      />
+
+      <PluginFileManagerFolder
+        folderPath={folder}
+        isVisible={folderDialogVisible}
+        onClose={() => setFolderDialogVisible(false)}
+      />
+    </>
   );
 }
 
