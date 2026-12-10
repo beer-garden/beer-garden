@@ -468,8 +468,9 @@ def update_system(
 
             if db_instance is None:
                 raise ModelValidationError(
-                    f"Unable to add Instance {SchemaParser.serialize_instance(instance, to_string=False)} to System {system}: Parses "
-                    "all instances as None"
+                    f"Unable to add Instance "
+                    f"{SchemaParser.serialize_instance(instance, to_string=False)} "
+                    f"to System {system}: Parses all instances as None"
                 )
             new_instances.append(db_instance)
         updates["$set"]["instances"] = new_instances
@@ -498,8 +499,9 @@ def update_system(
 
             if db_instance is None:
                 raise ModelValidationError(
-                    f"Unable to add Instance {SchemaParser.serialize_instance(instance, to_string=False)} to System {system}: Parses "
-                    "add instance as None"
+                    f"Unable to add Instance "
+                    f"{SchemaParser.serialize_instance(instance, to_string=False)} "
+                    f"to System {system}: Parses add instance as None"
                 )
             updates["$push"]["instances"]["$each"].append(db_instance)
 
