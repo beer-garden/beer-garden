@@ -11,6 +11,7 @@ from beer_garden.systems import (
     clean_system,
     create_system,
     determine_latest,
+    get_system,
     get_systems,
     update_system,
 )
@@ -281,6 +282,20 @@ class TestSystem:
         assert not system_3_found
         assert not system_4_found
         assert system_5_found
+
+    def test_update_system_add_instances(self, system):
+
+        assert len(get_system(system.id).instances) == 0
+        update_system(
+            system=system,
+            add_instances=[Instance(name="first_instance", status="INITIALIZING")],
+        )
+        assert len(get_system(system.id).instances) == 1
+        update_system(
+            system=system,
+            add_instances=[Instance(name="second_instance", status="INITIALIZING")],
+        )
+        assert len(get_system(system.id).instances) == 2
 
     def test_determine_latest(self, system, system2, system3, system4, system5):
         """Choose latest from multiple versions"""

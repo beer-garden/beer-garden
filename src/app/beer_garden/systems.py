@@ -28,6 +28,7 @@ from brewtils.models import (
     Subscriber,
     System,
 )
+from brewtils.schema_parser import SchemaParser
 from brewtils.schemas import SystemSchema
 from bson import ObjectId
 from lark import ParseError
@@ -243,6 +244,8 @@ def clean_instance(instance: Instance) -> Instance:
             f"Can not save Instance {instance}: Invalid status '{instance.status}'"
         )
 
+    return instance
+
 
 def clean_parameter(parameter: Parameter) -> Parameter:
     if parameter.type is None:
@@ -320,6 +323,8 @@ def clean_parameter(parameter: Parameter) -> Parameter:
             raise ModelValidationError(
                 f"Can not save choices '{parameter.choices}': Unable to parse"
             )
+
+    return parameter
 
 
 @publish_event(Events.SYSTEM_CREATED)
@@ -459,7 +464,14 @@ def update_system(
 
         new_instances = []
         for instance in instances:
-            new_instances.append(db.from_brewtils(instance))
+            db_instance = db.from_brewtils(clean_instance(instance))
+
+            if db_instance is None:
+                raise ModelValidationError(
+                    f"Unable to add Instance {SchemaParser.serialize_instance(instance, to_string=False)} to System {system}: Parses "
+                    "all instances as None"
+                )
+            new_instances.append(db_instance)
         updates["$set"]["instances"] = new_instances
 
     if add_instances:
@@ -481,9 +493,15 @@ def update_system(
             if "instances" not in updates["$push"]:
                 updates["$push"]["instances"] = {"$each": []}
 
-            updates["$push"]["instances"]["$each"].append(
-                db.from_brewtils(clean_instance(instance))
-            )
+            instance = clean_instance(instance)
+            db_instance = db.from_brewtils(instance)
+
+            if db_instance is None:
+                raise ModelValidationError(
+                    f"Unable to add Instance {SchemaParser.serialize_instance(instance, to_string=False)} to System {system}: Parses "
+                    "add instance as None"
+                )
+            updates["$push"]["instances"]["$each"].append(db_instance)
 
     system = db.modify(system, **updates)
 
