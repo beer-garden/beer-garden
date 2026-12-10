@@ -538,7 +538,10 @@ def update_one(
         schema = get_collection_schema(collection)
         collection = schema.collection
 
-    get_db()[collection].update_one(filter=raw_query, update=update)
+    results = get_db()[collection].update_one(filter=raw_query, update=update)
+
+    if results.matched_count == 0:
+        raise Exception("Failed to match models in database")
 
     if reload_model:
         return query_unique(collection, raw_query=raw_query)
@@ -578,9 +581,10 @@ def update(update: ModelType) -> Optional[ModelItem]:
 
     update_dict = from_brewtils(update, schema)
 
+    ref_id = update_dict.pop("_id")
     update_one(
         collection=schema.collection,
-        raw_query={"_id": update_dict["_id"]},
+        raw_query={"_id": ref_id},
         update={"$set": update_dict},
         reload_model=False,
     )

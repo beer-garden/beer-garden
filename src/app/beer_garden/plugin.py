@@ -85,7 +85,7 @@ def initialize(
 
     system = db.modify(
         system,
-        query={"instances__name": instance.name},
+        raw_query={"instances.name": instance.name},
         **{
             "$set": {
                 "instances.$[].status": "INITIALIZING",
