@@ -23,7 +23,7 @@ function PluginFileManagerFolder({
   const [folderName, setFolderName] = useState<string>("");
 
   function handleSubmit() {
-    console.log(folderName);
+    onClose();
   }
 
   return (

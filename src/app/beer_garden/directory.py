@@ -30,6 +30,24 @@ def get_plugin_directory():
     return {"dir": str(directory), "files": directory_files}
 
 
+def create_folder_file(isDir: bool, name: str, path: str, content: str):
+
+    target = Path(path) / name
+
+    if isDir:
+        target.mkdir(exist_ok=True)
+    else:
+        target.write_text(content)
+
+    return {
+        "name": target.name,
+        "isDir": target.is_dir(),
+        "size": target.stat().st_size,
+        "path": str(target),
+        "modified_timestamp": target.stat().st_mtime,
+    }
+
+
 def delete_folder_file(path: str):
     """Delete a file or recursively delete a directory"""
     target = Path(path)

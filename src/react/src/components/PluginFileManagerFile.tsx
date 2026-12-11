@@ -21,9 +21,12 @@ function PluginFileManagerFile({
   onClose: () => void;
 }) {
   const [fileName, setFileName] = useState<string>("");
+  const [fileContent, setFileContent] = useState<string>("");
 
   function handleSubmit() {
     console.log(fileName);
+    //TODO: Post contents
+    onClose();
   }
 
   return (
@@ -49,7 +52,7 @@ function PluginFileManagerFile({
         )} */}
         <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
           <FormLabel sx={{ fontWeight: "bold" }} htmlFor="fileName">
-            Name
+            File Name
           </FormLabel>
           <TextField
             required
@@ -61,6 +64,31 @@ function PluginFileManagerFile({
             onChange={(e: ChangeEvent<HTMLInputElement>) =>
               setFileName(e.target.value)
             }
+          />
+          <FormLabel sx={{ fontWeight: "bold" }} htmlFor="fileContent">
+            File Contents
+          </FormLabel>
+          <TextField
+            multiline
+            fullWidth
+            minRows={10}
+            id="fileCotnent"
+            type="text"
+            sx={{ mb: 1 }}
+            value={fileContent}
+            // disabled={disabled}
+            onChange={(e: ChangeEvent<HTMLInputElement>) =>
+              setFileContent(e.target.value)
+            }
+            slotProps={{
+              htmlInput: {
+                style: {
+                  whitespace: "pre",
+                  overflowX: "auto",
+                  tabSize: 4,
+                },
+              },
+            }}
           />
         </Box>
       </DialogContent>

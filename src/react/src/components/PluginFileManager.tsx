@@ -97,19 +97,10 @@ function PluginFileManager({
   }, [isVisible]);
 
   function handleCreateFile() {
-    //Get current directory
-    //folder
-    //now open a dialog passing the current directory
-    //Prompt for a name
-    //Need to display a text area and submit and cancel
     setFileDialogVisible(true);
   }
 
   function handleCreateFolder() {
-    //Get current directory
-    //folder
-    //now open a dialog passing the current directory
-    // Prompt for a name and that's it plus the buttons
     setFolderDialogVisible(true);
   }
 

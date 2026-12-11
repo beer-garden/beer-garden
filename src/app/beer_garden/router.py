@@ -199,6 +199,7 @@ route_functions = {
     "DIRECTORY_READ_FOLDER": beer_garden.directory.get_folder_directory,
     "DIRECTORY_DELETE": beer_garden.directory.delete_folder_file,
     "DIRECTORY_DUPLICATE": beer_garden.directory.duplicate_folder_file,
+    "DIRECTORY_CREATE": beer_garden.directory.create_folder_file,
 }
 
 # Filter for fields that should not be published outside of Beer Garden
