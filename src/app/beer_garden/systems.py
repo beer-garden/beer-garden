@@ -844,7 +844,7 @@ def check_dead_runners() -> None:
                     system,
                     query={"instances__metadata__runner_id": runner.id},
                     **{
-                        "$set": {"instances.$[].status": "ERROR"},
+                        "$set": {"instances.$.status": "ERROR"},
                     },
                 )
                 publish(

@@ -83,16 +83,17 @@ def initialize(
         instance.status, max_history=config.get("plugin.status_history")
     )
 
+    logger.error(f"INIT:: {system}[{instance.name}] New Status Updated INITIALIZING")
     system = db.modify(
         system,
-        raw_query={"instances.name": instance.name},
+        query={"instances.name": instance.name},
         **{
             "$set": {
-                "instances.$[].status": "INITIALIZING",
-                "instances.$[].status_info": instance.status_info,
-                "instances.$[].metadata.runner_id": runner_id,
-                "instances.$[].queue_type": queue_spec["queue_type"],
-                "instances.$[].queue_info": queue_spec["queue_info"],
+                "instances.$.status": "INITIALIZING",
+                "instances.$.status_info": instance.status_info,
+                "instances.$.metadata.runner_id": runner_id,
+                "instances.$.queue_type": queue_spec["queue_type"],
+                "instances.$.queue_info": queue_spec["queue_info"],
             },
         },
     )
@@ -252,7 +253,7 @@ def update(
     updates = {}
 
     if new_status:
-        updates["instances.$[].status"] = new_status
+        updates["instances.$.status"] = new_status
 
         if new_status == "STOPPED":
             lpm.update(instance_id=instance_id, restart=False, stopped=True)
@@ -262,19 +263,24 @@ def update(
             instance.status, max_history=config.get("plugin.status_history")
         )
 
-        updates["instances.$[].status_info"] = instance.status_info
+        updates["instances.$.status_info"] = instance.status_info
 
     if metadata:
         metadata_update = dict(instance.metadata)
         metadata_update.update(metadata)
-        updates["instances.$[].metadata"] = metadata_update
+        updates["instances.$.metadata"] = metadata_update
 
     system = db.modify(
-        system, raw_query={"instances.name": instance.name}, **{"$set": updates}
+        system, query={"instances.name": instance.name}, **{"$set": updates}
     )
 
     instance = system.get_instance_by_name(instance.name)
 
+    if new_status:
+        if instance.status != new_status:
+            raise Exception(
+                f"Failed to update instance {instance.name} status {new_status}"
+            )
     if new_status and system.local:
         publish_status_update(system, instance)
 
@@ -343,7 +349,7 @@ def heartbeat(
     system = db.modify(
         system,
         query={"instances__name": instance.name},
-        **{"$set": {"instances.$[].status_info": instance.status_info}},
+        **{"$set": {"instances.$.status_info": instance.status_info}},
     )
 
     return system.get_instance_by_name(instance.name)
@@ -488,6 +494,11 @@ async def update_async(
                 "local": True,
             },
         )
+
+        if instance.status != new_status:
+            raise Exception(
+                f"Failed to update instance {instance.name} status {new_status}"
+            )
         if system:
             publish_status_update(system, instance)
 
