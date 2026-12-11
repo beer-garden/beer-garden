@@ -2,12 +2,12 @@
 import logging
 from datetime import datetime, timedelta, timezone
 
-from mongoengine import Q
-from mongoengine.connection import get_db
-from mongoengine.errors import DoesNotExist
+from bson import ObjectId
 
 import beer_garden.config as config
-from beer_garden.db.mongo.models import File, Job, Request
+import beer_garden.db.api as db
+from beer_garden.db.mongo.schema import File, FileChunk, Job, Request
+from beer_garden.errors import NotFoundException
 
 logger = logging.getLogger(__name__)
 
@@ -44,36 +44,46 @@ def prune_requests(ttl_name):
     else:
         ttl_length = config.get(f"db.prune.ttl.{ttl_name}")
 
-    query = Q(updated_at__lt=current_time - timedelta(minutes=ttl_length)) & (
-        Q(status="SUCCESS") | Q(status="CANCELED") | Q(status="ERROR")
-    )
+    raw_query = {
+        "$and": [
+            {"updated_at": {"$lt": current_time - timedelta(minutes=ttl_length)}},
+            {"status": {"$in": ["SUCCESS", "CANCELED", "ERROR"]}},
+        ]
+    }
 
     if ttl_name == "admin":
-        query = (
-            query
-            & (Q(has_parent=False) | Q(has_parent=None) | Q(parent_id=None))
-            & Q(command_type="ADMIN")
+
+        raw_query = db.combine_raw_query(
+            raw_query,
+            {"$or": [{"has_parent": False}, {"has_parent": None}, {"parent_id": None}]},
         )
+        raw_query = db.combine_raw_query(raw_query, {"command_type": "ADMIN"})
+
     elif ttl_name == "temp":
-        query = query & Q(command_type="TEMP")
+        raw_query = db.combine_raw_query(raw_query, {"command_type": "TEMP"})
     elif ttl_name == "action":
-        query = (
-            query
-            & (Q(has_parent=False) | Q(has_parent=None) | Q(parent_id=None))
-            & (
-                Q(command_type="ACTION")
-                | Q(command_type=None)
-                | Q(command_type__exists=False)
-            )
+        raw_query = db.combine_raw_query(
+            raw_query,
+            {"$or": [{"has_parent": False}, {"has_parent": None}, {"parent_id": None}]},
+        )
+        raw_query = db.combine_raw_query(
+            raw_query,
+            {
+                "$or": [
+                    {"command_type": "ACTION"},
+                    {"command_type": None},
+                    {"command_type": {"$exists": False}},
+                ]
+            },
         )
     elif ttl_name == "info":
-        query = (
-            query
-            & (Q(has_parent=False) | Q(has_parent=None) | Q(parent_id=None))
-            & Q(command_type="INFO")
+        raw_query = db.combine_raw_query(
+            raw_query,
+            {"$or": [{"has_parent": False}, {"has_parent": None}, {"parent_id": None}]},
         )
+        raw_query = db.combine_raw_query(raw_query, {"command_type": "INFO"})
 
-    request_cursor = Request.objects(query).only("id", "parameters")
+    request_cursor = db.get_db()[Request.collection].find(raw_query, {"_id": 1})
 
     request_ids = []
 
@@ -105,25 +115,23 @@ def prune_request_cursor(
     """
     for request in request_cursor:
         try:
-            request_ids.append(request.id)
+            request_ids.append(request["_id"])
 
             # Get children
             if request:
-                child_cursor = Request.objects(parent_id=str(request.id)).only(
-                    "id", "parameters"
+                child_cursor = db.get_db()[Request.collection].find(
+                    {"parent_id": str(request["_id"])}, {"_id": 1}
                 )
                 prune_request_cursor(child_cursor, batch_size, label, request_ids)
 
-        except DoesNotExist:
+        except NotFoundException:
             logger.error(
-                f"DoesNotExist: Attempted to delete request {request.id} "
+                f"NotFoundException: Attempted to delete request {request.id} "
                 "but does not exist in database"
             )
 
 
 def delete_requests(batch_size, request_ids, label):
-
-    db = get_db()
 
     if batch_size > 0:
 
@@ -131,25 +139,23 @@ def delete_requests(batch_size, request_ids, label):
             request_ids[i : i + batch_size]
             for i in range(0, len(request_ids), batch_size)
         ]:
-            db["file"].update_many(
+            db.get_db()[File.collection].update_many(
                 {"owner_id": {"$in": batch}, "owner_type": "REQUEST"},
                 {"$set": {"owner_type": None}},
             )
-            db["request"].delete_many({"_id": {"$in": batch}})
-            db["fs.chunks"].delete_many({"request_id": {"$in": batch}})
-            db["fs.files"].delete_many({"request_id": {"$in": batch}})
-            db["raw_files"].delete_many({"request_id": {"$in": batch}})
+            db.get_db()[Request.collection].delete_many({"_id": {"$in": batch}})
+            db.get_db()["fs.chunks"].delete_many({"request_id": {"$in": batch}})
+            db.get_db()["fs.files"].delete_many({"request_id": {"$in": batch}})
 
     else:
 
-        db["fs.chunks"].delete_many({"request_id": {"$in": request_ids}})
-        db["fs.files"].delete_many({"request_id": {"$in": request_ids}})
-        db["raw_files"].delete_many({"request_id": {"$in": request_ids}})
-        db["file"].update_many(
+        db.get_db()["fs.chunks"].delete_many({"request_id": {"$in": request_ids}})
+        db.get_db()["fs.files"].delete_many({"request_id": {"$in": request_ids}})
+        db.get_db()[File.collection].update_many(
             {"owner_id": {"$in": request_ids}, "owner_type": "REQUEST"},
             {"$set": {"owner_type": None}},
         )
-        db["request"].delete_many({"_id": {"$in": request_ids}})
+        db.get_db()[Request.collection].delete_many({"_id": {"$in": request_ids}})
 
     logger.error(f"{len(request_ids)} {label} Requests deleted")
 
@@ -166,10 +172,16 @@ def prune_files():
         batch_size = config.get("db.prune.batch_size")
 
         try:
-            for file in File.objects(
-                Q(updated_at__lt=delete_older_than) & ((Q(owner_type=None)))
-            ).only("id"):
-                file_ids.append(file.id)
+            for file in db.get_db()[File.collection].find(
+                {
+                    "$and": [
+                        {"updated_at": {"$lt": delete_older_than}},
+                        {"owner_type": None},
+                    ]
+                },
+                {"_id": 1},
+            ):
+                file_ids.append(file["_id"])
                 if batch_size > 0 and len(file_ids) > batch_size:
                     delete_files(batch_size, file_ids, gridfs_ids, "Expired")
         finally:
@@ -178,21 +190,26 @@ def prune_files():
 
 
 def delete_files(batch_size, file_ids, gridfs_ids, label):
-    db = get_db()
 
     if batch_size > 0:
         for batch in [
             file_ids[i : i + batch_size] for i in range(0, len(file_ids), batch_size)
         ]:
-            db["file_chunks"].delete_many({"files_id": {"$in": batch}})
-            db["file"].delete_many({"_id": {"$in": batch}})
+            db.get_db()[FileChunk.collection].delete_many(
+                {"files_id": {"$in": [str(raw_id) for raw_id in batch]}}
+            )
+            db.get_db()[File.collection].delete_many({"_id": {"$in": batch}})
 
     else:
-        db["file_chunks"].delete_many({"files_id": {"$in": file_ids}})
-        db["file"].delete_many({"_id": {"$in": file_ids}})
+        db.get_db()[FileChunk.collection].delete_many(
+            {"files_id": {"$in": [str(raw_id) for raw_id in file_ids]}}
+        )
+        db.get_db()[File.collection].delete_many({"_id": {"$in": file_ids}})
 
-        db["fs.chunks"].delete_many({"files_id": {"$in": gridfs_ids}})
-        db["fs.files"].delete_many({"_id": {"$in": gridfs_ids}})
+        db.get_db()["fs.chunks"].delete_many(
+            {"files_id": {"$in": [str(raw_id) for raw_id in gridfs_ids]}}
+        )
+        db.get_db()["fs.files"].delete_many({"_id": {"$in": gridfs_ids}})
 
     logger.error(f"{len(file_ids)} {label} Files deleted")
 
@@ -207,40 +224,44 @@ def prune_orphan_files():
     timeout = datetime.now(timezone.utc) - timedelta(minutes=ttl)
 
     batch_size = config.get("db.prune.batch_size")
+    orphaned_files = db.get_db()[File.collection].find(
+        {"updated_at": {"$lte": timeout}}, {"_id": 1, "owner_id": 1, "owner_type": 1}
+    )
     if batch_size > 0:
-        orphaned_files = (
-            File.objects.only("owner_id", "id", "owner_type")
-            .filter(
-                updated_at__lte=timeout,
-            )
-            .batch_size(batch_size)
-        )
-        prune_orphan_file_records(orphaned_files)
+        prune_orphan_file_records(orphaned_files.batch_size(batch_size))
     else:
-
-        orphaned_files = File.objects.only("owner_id", "id", "owner_type").filter(
-            updated_at__lte=timeout,
-        )
         prune_orphan_file_records(orphaned_files)
 
 
 def prune_orphan_file_records(orphaned_files):
-    counter = 0
 
+    file_ids = []
     try:
         for file in orphaned_files:
             try:
-                if file.owner_type == "JOB":
-                    Job.objects.get(id=file.owner_id)
-                elif file.owner_type == "REQUEST":
-                    Request.objects.get(id=file.owner_id)
-            except DoesNotExist:
-                file.delete()
-                counter = counter + 1
+                if file["owner_type"] == "JOB":
+                    if (
+                        db.get_db()[Job.collection].count_documents(
+                            {"_id": ObjectId(file["owner_id"])}, limit=1
+                        )
+                        == 0
+                    ):
+                        file_ids.append(file["_id"])
+                elif file["owner_type"] == "REQUEST":
+                    if (
+                        db.get_db()[Request.collection].count_documents(
+                            {"_id": ObjectId(file["owner_id"])}, limit=1
+                        )
+                        == 0
+                    ):
+                        file_ids.append(file["_id"])
+            except NotFoundException:
+                file_ids.append(file["_id"])
     finally:
 
-        if counter > 0:
-            logger.error(f"{counter} Files missing owner, deleted orphans")
+        if len(file_ids) > 0:
+            db.get_db()[File.collection].delete_many({"_id": {"$in": file_ids}})
+            logger.error(f"{len(file_ids)} Files missing owner, deleted orphans")
 
         else:
             logger.debug("No missed owners for Files")
@@ -255,51 +276,55 @@ def prune_missed_temp_command():
     if ttl < 0:
         return
     timeout = datetime.now(timezone.utc) - timedelta(minutes=ttl)
-    filter = {
-        "command_type": "TEMP",
-        "status__in": ["CANCELED", "SUCCESS", "ERROR", "INVALID"],
-        "updated_at__lte": timeout,
-        "has_parent": True,
+
+    raw_filter = {
+        "$and": [
+            {"command_type": "TEMP"},
+            {"status": {"$in": ["CANCELED", "SUCCESS", "ERROR", "INVALID"]}},
+            {"updated_at": {"$lte": timeout}},
+            {"has_parent": True},
+        ]
     }
 
     batch_size = config.get("db.prune.batch_size")
 
+    temp_requests = db.get_db()[Request.collection].find(
+        raw_filter, {"_id": 1, "parent_id": 1}
+    )
     if batch_size > 0:
-
-        temp_requests = (
-            Request.objects.only("parent_id", "id")
-            .filter(**filter)
-            .batch_size(batch_size)
-        )
-        prune_missed_temp_requests(temp_requests)
-
+        prune_missed_temp_requests(temp_requests.batch_size(batch_size))
     else:
-        temp_requests = Request.objects.only("parent_id", "id").filter(**filter)
         prune_missed_temp_requests(temp_requests)
 
 
 def prune_missed_temp_requests(temp_requests):
-    counter = 0
-
+    request_ids = []
     try:
         for request in temp_requests:
-            try:
-                Request.objects.get(
-                    id=request.parent_id,
-                    status__in=[
-                        "CREATED",
-                        "RECEIVED",
-                        "IN_PROGRESS",
-                    ],
+            if (
+                db.get_db()[Request.collection].count_documents(
+                    {
+                        "_id": ObjectId(request["parent_id"]),
+                        "status": {
+                            "$in": [
+                                "CREATED",
+                                "RECEIVED",
+                                "IN_PROGRESS",
+                            ]
+                        },
+                    },
+                    limit=1,
                 )
-            except DoesNotExist:
-                request.delete()
-                counter = counter + 1
+                == 0
+            ):
+                request_ids.append(request["_id"])
     finally:
 
-        if counter > 0:
+        if len(request_ids) > 0:
+            db.get_db()[Request.collection].delete_many({"_id": {"$in": request_ids}})
             logger.error(
-                f"{counter} TEMP Requests deleted due to Parent Request is completed or missing"
+                f"{len(request_ids)} TEMP Requests deleted due to "
+                "Parent Request is completed or missing"
             )
 
         else:
@@ -327,8 +352,7 @@ def prune_grid_fs():
     if file_threshold > 0:
         timeout = datetime.now(timezone.utc) - timedelta(minutes=file_threshold)
 
-        db = get_db()
-        files = db["fs.files"]
+        files = db.get_db()["fs.files"]
 
         filter = {"uploadDate": {"$lte": timeout}}
 
@@ -345,28 +369,28 @@ def prune_grid_fs():
                     .limit(batch_size)
                     .skip(batch_size * (i - 1))
                 )
-                prune_grid_fs_files(db, files, list(outstanding_files))
+                prune_grid_fs_files(files, list(outstanding_files))
 
         else:
             outstanding_files = files.find(filter, {"_id": 1, "request_id": 1})
-            prune_grid_fs_files(db, files, list(outstanding_files))
+            prune_grid_fs_files(files, list(outstanding_files))
 
 
-def prune_grid_fs_files(db, files, outstanding_files):
+def prune_grid_fs_files(files, outstanding_files):
 
     # This should be a small subset of grid fs files, so check each individually
     # Then bulk delete
     outstanding_ids = []
     for outstanding_file in outstanding_files:
         if "request_id" not in outstanding_file or (
-            Request.objects(id=outstanding_file["request_id"]).only("id").count() == 0
+            db.count(Request, id=outstanding_file["request_id"]) == 0
         ):
             outstanding_ids.append(outstanding_file["_id"])
 
     counter = len(outstanding_ids)
 
     if counter > 0:
-        db["fs.chunks"].delete_many({"files_id": {"$in": outstanding_ids}})
+        db.get_db()["fs.chunks"].delete_many({"files_id": {"$in": outstanding_ids}})
         files.delete_many({"_id": {"$in": outstanding_ids}})
         logger.error(f"Deleted {counter} orphaned files from GridFS")
 
@@ -399,45 +423,51 @@ def prune_orphan_command_type(command_type):
             ttl = ttl + cmd_ttl_length
 
     timeout = datetime.now(timezone.utc) - timedelta(minutes=ttl)
-    filter = {
-        "command_type": command_type,
-        "status__in": ["CANCELED", "SUCCESS", "ERROR", "INVALID"],
-        "updated_at__lte": timeout,
-        "has_parent": True,
+
+    raw_filter = {
+        "$and": [
+            {"command_type": command_type},
+            {"status": {"$in": ["CANCELED", "SUCCESS", "ERROR", "INVALID"]}},
+            {"updated_at": {"$lte": timeout}},
+            {"has_parent": True},
+        ]
     }
 
     batch_size = config.get("db.prune.batch_size")
 
+    orphaned_requests = db.get_db()[Request.collection].find(
+        raw_filter, {"_id": 1, "parent_id": 1}
+    )
     if batch_size > 0:
-
-        orphaned_requests = (
-            Request.objects.only("parent_id", "id")
-            .filter(**filter)
-            .batch_size(batch_size)
+        prune_orphan_requests(
+            orphaned_requests.batch_size(batch_size),
+            command_type,
+            batch_size=batch_size,
         )
-        prune_orphan_requests(orphaned_requests, command_type, batch_size=batch_size)
-
     else:
-        orphaned_requests = Request.objects.only("parent_id", "id").filter(**filter)
         prune_orphan_requests(orphaned_requests, command_type)
 
 
 def prune_orphan_requests(orphaned_requests, command_type, batch_size=None):
-    counter = 0
+    request_ids = []
+
     try:
         for request in orphaned_requests:
-            try:
-                Request.objects.get(id=request.parent_id)
-            except DoesNotExist:
-                request.delete()
-                counter = counter + 1
+            if (
+                db.get_db()[Request.collection].count_documents(
+                    {"_id": ObjectId(request["parent_id"])}, limit=1
+                )
+                == 0
+            ):
+                request_ids.append(request["_id"])
 
     finally:
 
-        if counter > 0:
+        if len(request_ids) > 0:
+            db.get_db()[Request.collection].delete_many({"_id": {"$in": request_ids}})
             logger.error(
                 (
-                    f"{counter} orphaned {command_type} Requests deleted "
+                    f"{len(request_ids)} orphaned {command_type} Requests deleted "
                     f"{', batch size: ' + str(batch_size) if batch_size else ''}"
                 )
             )

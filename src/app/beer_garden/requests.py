@@ -38,14 +38,13 @@ from brewtils.models import (
     System,
 )
 from brewtils.pika import PERSISTENT_DELIVERY_MODE
-from mongoengine.errors import DoesNotExist, OperationError
-from pymongo.errors import BulkWriteError, DocumentTooLarge
+from pymongo.errors import BulkWriteError, DocumentTooLarge, WriteError
 from requests import Session
 
 import beer_garden.config as config
 import beer_garden.db.api as db
 import beer_garden.queue.api as queue
-from beer_garden.errors import NotUniqueException, ShutdownError
+from beer_garden.errors import NotFoundException, NotUniqueException, ShutdownError
 from beer_garden.events import publish, publish_event
 from beer_garden.gridfs import (
     create_gridfs,
@@ -625,9 +624,7 @@ class RequestValidator(object):
 
 def get_request_children(request, max_depth=1, **kwargs):
 
-    request.children = db.query(
-        Request, filter_params={"parent_id": request.id}, **kwargs
-    )
+    request.children = db.query(Request, raw_query={"parent_id": request.id}, **kwargs)
 
     if max_depth != 0:
         if request.children:
@@ -711,25 +708,43 @@ def get_requests(**kwargs) -> List[Request]:
     return requests
 
 
+async def async_get_requests(**kwargs) -> List[Request]:
+    """Search for Requests
+
+    Args:
+        kwargs: Parameters to be passed to the DB query
+
+    Returns:
+        The list of Requests that matched the query
+
+    """
+
+    requests = await db.async_query(Request, **kwargs)
+    for request in requests:
+        request = await async_load_request_parameter_and_output(request, **kwargs)
+
+    return requests
+
+
 def determine_latest_system_version(request: Request):
     from beer_garden.systems import determine_latest
 
     if request.system_version and request.system_version.lower() != "latest":
         return request
 
-    filter_criteria = {"name": request.system}
+    raw_query = {"name": request.system}
 
     if request.instance_name:
-        filter_criteria["instances__name"] = request.instance_name
+        raw_query["instances.name"] = request.instance_name
 
     if request.namespace:
-        filter_criteria["namespace"] = request.namespace
+        raw_query["namespace"] = request.namespace
     else:
-        filter_criteria["namespace"] = config.get("garden.name")
+        raw_query["namespace"] = config.get("garden.name")
 
     systems = db.query(
         System,
-        filter_params=filter_criteria,
+        raw_query=raw_query,
     )
 
     if systems:
@@ -792,7 +807,7 @@ def delete_request(
                 child.has_parent = False
                 child.parent_id = None
                 child.parent = None
-                db.update_direct(child)
+                db.update(child)
 
     # Delete all FS Chunks
     delete_gridfs_request(request)
@@ -1013,6 +1028,14 @@ def save_request(
     if request.status is None:
         request.status = "CREATED"
 
+    if request.hidden is None:
+        request.hidden = False
+
+    if request.status == "CREATED" and (
+        not hasattr(request, "created_at") or request.created_at is None
+    ):
+        request.created_at = datetime.datetime.now(tz=datetime.timezone.utc)
+
     if validation:
         if request.status not in Request.STATUS_LIST:
             raise ModelValidationError(
@@ -1132,7 +1155,7 @@ def save_request(
                     include_fields=["root_command_type"],
                 )
                 request.root_command_type = parent_request.root_command_type
-            except DoesNotExist:
+            except NotFoundException:
                 # Parent request was deleted, so we need to set the root_command_type
                 # to the same as this request
                 request.root_command_type = request.command_type
@@ -1155,14 +1178,14 @@ def save_request(
 
         try:
             request = db.create(request)
-        except (DocumentTooLarge, OperationError):
+        except (DocumentTooLarge, WriteError):
             large_parameters = deepcopy(request.parameters)
             request.parameters = None
             request = db.create(request)
 
         _update_raw_file_references(request)
     else:
-        request = db.update_direct(request)
+        request = db.update(request)
 
     if large_output:
         create_gridfs(large_output, request_id=request.id, output=True)
@@ -1185,6 +1208,38 @@ def _update_raw_file_references(request: Request):
             ):
 
                 update_associated_raw_file(param_value["id"], request)
+
+
+async def async_load_request_parameter_and_output(request: Request, **kwargs):
+
+    skip_parameters = request.parameters is not None and request.parameters is not {}
+    skip_output = (
+        request.status not in Request.COMPLETED_STATUSES or request.output is not None
+    )
+
+    if "include_fields" in kwargs:
+        skip_parameters = (
+            skip_parameters or "parameters" not in kwargs["include_fields"]
+        )
+        skip_output = skip_output or "output" not in kwargs["include_fields"]
+
+    if "exclude_fields" in kwargs:
+        skip_parameters = skip_parameters or "parameters" in kwargs["exclude_fields"]
+        skip_output = skip_output or "output" in kwargs["exclude_fields"]
+
+    if not skip_parameters:
+        parameters = await db.async_gridfs_read(
+            {"request_id": request.id, "parameters": True}
+        )
+        if parameters is not None:
+            request.parameters = parameters
+
+    if not skip_output:
+        output = await db.async_gridfs_read({"request_id": request.id, "output": True})
+        if output is not None:
+            request.output = output
+
+    return request
 
 
 def load_request_parameter_and_output(request: Request, **kwargs):
@@ -1495,7 +1550,7 @@ def rebroadcast(request_id: str):
     Returns:
         None
     Raises:
-        RequestDoesNotExist: If a request with the given request_id does not exist.
+        NotFoundException: If a request with the given request_id does not exist.
     """
 
     request = get_request(request_id=request_id)
@@ -1765,15 +1820,17 @@ def clean_command_type_temp(request: Request, is_remote: bool):
         # is completed
         request.children = db.query(
             Request,
-            filter_params={
+            raw_query={
                 "parent_id": request.id,
                 "command_type": "TEMP",
-                "status__in": [
-                    "INVALID",
-                    "CANCELED",
-                    "ERROR",
-                    "SUCCESS",
-                ],
+                "status": {
+                    "$in": [
+                        "INVALID",
+                        "CANCELED",
+                        "ERROR",
+                        "SUCCESS",
+                    ]
+                },
             },
         )
 
@@ -1782,7 +1839,7 @@ def clean_command_type_temp(request: Request, is_remote: bool):
 
         return False
 
-    except DoesNotExist:
+    except NotFoundException:
         logger.warning(
             (
                 f"Failed to clean temp commands for {request.id}. "
@@ -1798,7 +1855,7 @@ def cancel_request_children(request: Request):
     Args:
         request (Request): Parent Request
     """
-    request.children = db.query(Request, filter_params={"parent_id": request.id})
+    request.children = db.query(Request, raw_query={"parent_id": request.id})
 
     for child in request.children:
         if child.status in [

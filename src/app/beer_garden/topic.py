@@ -4,10 +4,10 @@ from typing import List
 
 from brewtils.errors import PluginError
 from brewtils.models import Event, Garden, Subscriber, System, Topic
-from mongoengine import DoesNotExist
 
 import beer_garden.config as config
 import beer_garden.db.api as db
+from beer_garden.errors import NotFoundException
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +33,7 @@ def create_topic(new_topic: Topic) -> Topic:
         if do_update:
             return update_topic(topic)
         return topic
-    except DoesNotExist:
+    except NotFoundException:
         return db.create(new_topic)
 
 
@@ -70,12 +70,12 @@ def remove_topic(
         if topic_id:
             topics = db.query(
                 Topic,
-                filter_params={"id": topic_id},
+                id=topic_id,
             )
         elif topic_name:
             topics = db.query(
                 Topic,
-                filter_params={"name": topic_name},
+                raw_query={"name": topic_name},
             )
 
         if topics:
@@ -468,7 +468,7 @@ def sync_topics_batch():
 
 
 def increase_publish_count(topic: Topic):
-    return db.modify(topic, inc__publisher_count=1)
+    return db.modify(topic, **{"$inc": {"publisher_count": 1}})
 
 
 def increase_consumer_count(topic: Topic, subscriber: Subscriber):

@@ -31,13 +31,13 @@ from brewtils.models import (
     Request,
 )
 from brewtils.schema_parser import SchemaParser
-from mongoengine import DoesNotExist, ValidationError
 
 import beer_garden
 import beer_garden.config as config
 import beer_garden.db.api as db
 import beer_garden.systems
 from beer_garden.db.mongo.jobstore import construct_trigger
+from beer_garden.errors import NotFoundException
 from beer_garden.events import publish_event
 from beer_garden.monitor import MonitorDirectory
 from beer_garden.requests import get_request
@@ -189,8 +189,8 @@ class MixedScheduler(object):
         if event.jobstore == "beer_garden":
             try:
                 db_job = db.query_unique(Job, id=event.job_id)
-                db.modify(db_job, inc__skip_count=1)
-            except DoesNotExist:
+                db.modify(db_job, **{"$inc": {"skip_count": 1}})
+            except NotFoundException:
                 job, _ = scheduler._sync_scheduler._lookup_job(
                     jobstore_alias=event.jobstore, job_id=event.job_id
                 )
@@ -615,22 +615,19 @@ def run_job(job_id, request_template, **kwargs):
             request.id, parent_depth=0, children_depth=0, include_fields=["status"]
         )
 
-        updates = {}
         if request.status == "ERROR":
-            updates["inc__error_count"] = 1
+            db.modify(db_job, **{"$inc": {"error_count": 1}})
             logger.debug(f"{db_job!r} request completed with {request.status} status")
         elif request.status == "CANCELED":
-            updates["inc__canceled_count"] = 1
+            db.modify(db_job, **{"$inc": {"canceled_count": 1}})
             logger.debug(f"{db_job!r} request completed with {request.status} status")
         elif request.status == "SUCCESS":
+            db.modify(db_job, **{"$inc": {"success_count": 1}})
             logger.debug(f"{db_job!r} request completed with SUCCESS status")
-            updates["inc__success_count"] = 1
 
-        if updates != {}:
-            db.modify(db_job, **updates)
     except Exception as ex:
+        db.modify(db_job, **{"$inc": {"error_count": 1}})
         logger.error(f"Error executing {db_job}: {ex}")
-        db.modify(db_job, inc__error_count=1)
 
     # Be a little careful here as the job could have been removed or paused
     job = beer_garden.application.scheduler.get_job(job_id)
@@ -653,6 +650,9 @@ def get_jobs(filter_params: Optional[Dict] = None, **kwargs) -> List[Job]:
 
 
 def clean_job(job: Job) -> Job:
+
+    if job.name is None:
+        raise ModelValidationError(f"Cannot save job. No name for Job {job}")
 
     if job.trigger_type not in TRIGGER_MODEL_MAPPING:
         raise ModelValidationError(
@@ -705,13 +705,13 @@ def create_jobs(jobs: List[Job]) -> dict:
     for job in jobs:
         try:
             clean_job(job)
-            if job.id and db.query(Job, filter_params={"id": job.id}):
+            if job.id and db.query(Job, id=job.id):
                 updated.append(update_job(job))
                 logger.info(f"Scheduler job updated: {job}")
             else:
                 created.append(create_job(job))
                 logger.info(f"Scheduler job created: {job}")
-        except (ModelValidationError, ValidationError) as exc:
+        except ModelValidationError as exc:
             rejected.append((job, str(exc)))
 
     return {"created": created, "updated": updated, "rejected": rejected}

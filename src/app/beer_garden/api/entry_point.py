@@ -15,7 +15,6 @@ from brewtils.models import Event
 
 import beer_garden
 import beer_garden.config
-import beer_garden.db.api as db
 import beer_garden.events
 import beer_garden.local_plugins.manager as lpm
 import beer_garden.queue.api as queue
@@ -218,9 +217,6 @@ class EntryPoint:
 
             # Local plugin manager reference
             lpm.lpm_proxy = lpm_proxy
-
-            # Set up a database connection
-            db.create_connection(db_config=beer_garden.config.get("db"))
 
             # Set up message queue connections
             queue.create_clients(beer_garden.config.get("mq"))

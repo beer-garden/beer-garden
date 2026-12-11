@@ -3,7 +3,6 @@ from typing import Type
 
 from brewtils.models import BaseModel as BrewtilsModel
 from brewtils.models import Operation, Permissions, Queue, Role, System, User
-from mongoengine import Document
 
 import beer_garden.config as config
 import beer_garden.db.api as db
@@ -23,8 +22,6 @@ from beer_garden.authorization import (
     RawFilterBuilder,
     check_global_roles,
 )
-
-# from beer_garden.db.mongo.models import User
 from beer_garden.errors import (
     ExpiredTokenException,
     InvalidAuthorizationException,
@@ -94,8 +91,8 @@ class AuthorizationHandler(BaseHandler):
             **kwargs: Used as queryset filter parameters to identify the object
 
         Returns:
-            Document: The requested object, which will be a model class derived from
-              Document
+            BrewtilsModel: The requested object, which will be a model class derived from
+              BrewtilsModel
 
         Raises:
             NotFound: The requested object does not exist
@@ -146,12 +143,12 @@ class AuthorizationHandler(BaseHandler):
 
         return requested_objects[0]
 
-    def permissioned_raw_query(self, model: Type[Document]) -> dict:  # Updated
+    def permissioned_raw_query(self, model: BrewtilsModel) -> dict:  # Updated
         """Returns a Raw Query for the provided Document model filtered down to only
         the objects for which the requesting user has the given permission
 
         Args:
-            model: The Document model to be filtered
+            model: The BrewtilsModel model to be filtered
             permission: The required permission that will be used to filter objects
 
         Returns:
@@ -163,12 +160,14 @@ class AuthorizationHandler(BaseHandler):
             self.current_user, self.minimum_permission, model
         )
 
-    def permitted_objects_raw_query(self, model: Type[Document]) -> dict:  # Updated
+    def permitted_objects_raw_query(
+        self, model: Type[BrewtilsModel]
+    ) -> dict:  # Updated
         """Returns a dict that can be used to filter a Raw Query down to the
         objects for which the requesting user has the given permission.
 
         Args:
-            model: The mongoengine Document class against which access will be checked
+            model: The BrewtilsModel against which access will be checked
             permission: The permission that the user must have in order to be permitted
                 access to the object
 

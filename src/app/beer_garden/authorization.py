@@ -138,7 +138,6 @@ class RawFilterBuilder:
                             filter, {"instance_name": {"$in": role.scope_instances}}
                         )
                     if len(role.scope_versions) > 0:
-                        filter["system_version__in"] = role.scope_versions
                         filter = db.combine_raw_query(
                             filter, {"system_version": {"$in": role.scope_versions}}
                         )
@@ -382,7 +381,9 @@ class ModelFilter:
                     )
                 elif instance_id:
                     system = db.query_unique(
-                        BrewtilsSystem, instances__id=instance_id, raise_missing=True
+                        BrewtilsSystem,
+                        raw_query={"instances.id": instance_id},
+                        raise_missing=True,
                     )
 
         if system:

@@ -15,8 +15,6 @@ from brewtils.models import (
     UserToken,
 )
 from brewtils.schema_parser import SchemaParser
-from mongoengine import DoesNotExist
-from mongoengine.errors import FieldDoesNotExist
 from passlib.apps import custom_app_context
 from ruamel.yaml import YAML
 
@@ -26,6 +24,7 @@ from beer_garden.errors import (
     ConfigurationError,
     ForwardException,
     InvalidPasswordException,
+    NotFoundException,
     RoutingRequestException,
 )
 from beer_garden.garden import get_garden, get_gardens
@@ -139,7 +138,7 @@ def revoke_tokens(user: User = None, username: str = None) -> None:
     """
 
     for user_token in db.query(
-        UserToken, filter_params={"username": user.username if user else username}
+        UserToken, raw_query={"username": user.username if user else username}
     ):
         db.delete(user_token)
 
@@ -262,7 +261,7 @@ def rescan():
             existing = get_user(user.username)
             if existing:
                 update_user(existing, **kwargs)
-        except DoesNotExist:
+        except NotFoundException:
             create_user(user)
 
 
@@ -278,7 +277,7 @@ def load_local_roles(user: User) -> User:
         try:
             user.local_roles.append(get_role(role))
             updated_roles.append(role)
-        except DoesNotExist:
+        except NotFoundException:
             missing_roles.append(role)
 
     if len(missing_roles) > 0:
@@ -429,6 +428,18 @@ def update_user(
 
 def clean_user(user: User) -> User:
 
+    if user.username is None:
+        raise ModelValidationError(f"Cannot save User. No username {user}")
+
+    if user.is_remote is None:
+        user.is_remote = False
+
+    if user.protected is None:
+        user.protected = False
+
+    if user.file_generated is None:
+        user.file_generated = False
+
     # Ensure Local Roles List
     if user.local_roles:
         for local_role in user.local_roles:
@@ -439,7 +450,7 @@ def clean_user(user: User) -> User:
         for role in user.roles:
             try:
                 get_role(role_name=role)
-            except DoesNotExist:
+            except NotFoundException:
                 raise ModelValidationError(f"Local Role '{role}' does not exist")
 
     try:
@@ -448,7 +459,7 @@ def clean_user(user: User) -> User:
             db_user.roles != user.roles or db_user.upstream_roles != user.upstream_roles
         ):
             revoke_tokens(username=user.username)
-    except DoesNotExist:
+    except NotFoundException:
         pass
 
     for upstream_role in user.upstream_roles:
@@ -835,14 +846,6 @@ def upstream_users_sync(upstream_users=None):
 def ensure_users():
     """Create user accounts if necessary"""
 
-    try:
-        get_users()
-    except FieldDoesNotExist:
-        logger.error("Legacy User Models found, clearing collections")
-        import beer_garden.db.mongo.models
-
-        beer_garden.db.mongo.models.User.drop_collection()
-
     _create_admin()
     _create_plugin_user()
     rescan()
@@ -856,7 +859,7 @@ def _create_admin():
         admin = get_user(username=username)
         set_password(admin, password)
         db.update(admin)
-    except DoesNotExist:
+    except NotFoundException:
         logger.info("Creating default admin user with username: %s", username)
         admin = User(
             username=username, roles=["superuser"], protected=True, file_generated=True
@@ -873,7 +876,7 @@ def _create_plugin_user():
         plugin_user = get_user(username=username)
         set_password(plugin_user, password)
         db.update(plugin_user)
-    except DoesNotExist:
+    except NotFoundException:
         # Sanity check to make sure we don't accidentally create two
         # users with the same name
         logger.info("Creating default plugin user with username: %s", username)
@@ -894,7 +897,7 @@ def remove_local_role_assignments_for_role(role: Role) -> int:
         int: The number of users role was removed from
     """
 
-    impacted_users = db.query(User, filter_params={"roles": role.name})
+    impacted_users = db.query(User, raw_query={"roles": role.name})
 
     for user in impacted_users:
         user.roles.remove(role.name)
@@ -916,7 +919,7 @@ def update_local_role_assignments_for_role(role: Role) -> int:
     """
     # Avoid circular import
 
-    impacted_users = db.query(User, filter_params={"roles": role.name})
+    impacted_users = db.query(User, raw_query={"roles": role.name})
 
     for user in impacted_users:
         # Roles changed, so cached tokens are no longer valid

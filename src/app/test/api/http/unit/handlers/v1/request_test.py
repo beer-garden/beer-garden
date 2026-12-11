@@ -2,17 +2,14 @@
 import json
 
 import pytest
-from brewtils.models import Request as BrewtilsRequest
-from brewtils.models import Role, User
-from mongoengine.connection import get_db
+from brewtils.models import Garden, Request, Role, System, User
 from tornado.httpclient import HTTPError, HTTPRequest
 
-import beer_garden.db.mongo.models
 import beer_garden.events
 import beer_garden.requests
 import beer_garden.router
 from beer_garden.api.http.authentication import issue_token_pair
-from beer_garden.db.mongo.models import Garden, Request, System
+from beer_garden.db.mongo.api import count, create, delete, get_db, query_unique
 from beer_garden.gridfs import read_raw_file
 from beer_garden.role import create_role, delete_role
 from beer_garden.user import create_user, delete_user
@@ -83,69 +80,71 @@ def common_mocks(monkeypatch, local_system):
 
 
 @pytest.fixture(autouse=True)
-def db_cleanup():
-    yield
-    Request.drop_collection()
-
-
-@pytest.fixture(autouse=True)
 def local_system():
-    system = System(
-        name="somesystem",
-        version="1.0.0",
-        namespace="somegarden",
-        local=True,
-        garden_name="somegarden",
-    ).save()
+    system = create(
+        System(
+            name="somesystem",
+            version="1.0.0",
+            namespace="somegarden",
+            local=True,
+            garden_name="somegarden",
+        )
+    )
 
     yield system
-    system.delete()
+    delete(system)
 
 
 @pytest.fixture(autouse=True)
 def remote_system():
-    system = System(
-        name="somesystem",
-        version="1.0.0",
-        namespace="remotegarden",
-        local=False,
-        garden_name="remotegarden",
-    ).save()
+    system = create(
+        System(
+            name="somesystem",
+            version="1.0.0",
+            namespace="remotegarden",
+            local=False,
+            garden_name="remotegarden",
+        )
+    )
 
     yield system
-    system.delete()
+    delete(system)
 
 
 @pytest.fixture(autouse=True)
 def remote_garden(remote_system):
-    garden = Garden(
-        name="remotegarden",
-        connection_type="HTTP",
-        has_parent=True,
-        systems=[remote_system],
-    ).save()
+    garden = create(
+        Garden(
+            name="remotegarden",
+            connection_type="HTTP",
+            has_parent=True,
+            systems=[remote_system],
+        )
+    )
 
     yield garden
-    garden.delete()
+    delete(garden)
 
 
 @pytest.fixture(autouse=True)
 def local_garden(local_system, remote_garden):
-    garden = Garden(
-        name="somegarden",
-        connection_type="LOCAL",
-        children=[remote_garden],
-        systems=[local_system],
-    ).save()
+    garden = create(
+        Garden(
+            name="somegarden",
+            connection_type="LOCAL",
+            children=[remote_garden],
+            systems=[local_system],
+        )
+    )
 
     yield garden
-    garden.delete()
+    delete(garden)
 
 
 @pytest.fixture(autouse=True)
 def request_permitted(remote_system):
 
-    request = BrewtilsRequest(
+    request = Request(
         system=remote_system.name,
         system_version=remote_system.version,
         namespace=remote_system.namespace,
@@ -159,7 +158,7 @@ def request_permitted(remote_system):
 
 @pytest.fixture(autouse=True)
 def request_not_permitted(local_system):
-    request = BrewtilsRequest(
+    request = Request(
         system=local_system.name,
         system_version=local_system.version,
         namespace=local_system.namespace,
@@ -172,7 +171,7 @@ def request_not_permitted(local_system):
 
 @pytest.fixture
 def request_permitted_child(remote_system, request_permitted):
-    request = BrewtilsRequest(
+    request = Request(
         system=remote_system.name,
         system_version=remote_system.version,
         namespace=remote_system.namespace,
@@ -192,7 +191,7 @@ def _gridfs_output():
 def request_with_gridfs_output(monkeypatch, local_system):
     monkeypatch.setattr(beer_garden.requests, "REQUEST_MAX_PARAM_SIZE", 0)
 
-    request = BrewtilsRequest(
+    request = Request(
         system=local_system.name,
         system_version=local_system.version,
         namespace=local_system.namespace,
@@ -305,7 +304,7 @@ class TestRequestAPI:
         response = yield http_client.fetch(request)
 
         assert response.code == 200
-        assert Request.objects.get(id=request_permitted.id).status == "IN_PROGRESS"
+        assert query_unique(Request, id=request_permitted.id).status == "IN_PROGRESS"
 
     @pytest.mark.gen_test
     def test_auth_enabled_rejects_patch_for_not_permitted_request(
@@ -333,7 +332,7 @@ class TestRequestAPI:
 
         assert excinfo.value.code == 403
         assert (
-            Request.objects.get(id=request_not_permitted.id).status
+            query_unique(Request, id=request_not_permitted.id).status
             == request_not_permitted.status
         )
 
@@ -418,6 +417,9 @@ class TestRequestListAPI:
 
     @pytest.mark.gen_test
     def test_auth_disabled_returns_all_requests(self, http_client, base_url):
+
+        assert get_db()["request"].count_documents({}) == 2
+
         url = f"{base_url}/api/v1/requests"
 
         response = yield http_client.fetch(url)
@@ -460,7 +462,7 @@ class TestRequestListAPI:
             "Authorization": f"Bearer {access_token}",
             "Content-Type": "application/json",
         }
-        request_before_count = len(Request.objects.all())
+        request_before_count = count(Request)
 
         post_body = {
             "system": request_permitted.system,
@@ -476,7 +478,7 @@ class TestRequestListAPI:
         response = yield http_client.fetch(request)
 
         assert response.code == 201
-        assert len(Request.objects.all()) == request_before_count + 1
+        assert count(Request) == request_before_count + 1
 
     @pytest.mark.gen_test
     def test_auth_enabled_rejects_post_for_not_permitted_request(
@@ -493,7 +495,7 @@ class TestRequestListAPI:
             "Authorization": f"Bearer {access_token}",
             "Content-Type": "application/json",
         }
-        request_before_count = len(Request.objects.all())
+        request_before_count = count(Request)
 
         post_body = {
             "system": request_not_permitted.system,
@@ -510,4 +512,4 @@ class TestRequestListAPI:
             yield http_client.fetch(request)
 
         assert excinfo.value.code == 403
-        assert len(Request.objects.all()) == request_before_count
+        assert count(Request) == request_before_count

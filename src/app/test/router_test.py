@@ -1,16 +1,11 @@
 # -*- coding: utf-8 -*-
 import pytest
-from brewtils.models import Connection
-from brewtils.models import Garden as BrewtilsGarden
-from brewtils.models import Instance as BrewtilsInstance
-from brewtils.models import Operation
-from brewtils.models import Request as BrewtilsRequest
-from brewtils.models import System as BrewtilsSystem
+from brewtils.models import Connection, Garden, Instance, Operation, Request, System
+from bson import ObjectId
 from mock import Mock
 
 import beer_garden.garden
 import beer_garden.router
-from beer_garden.db.mongo.models import Garden, Request, System
 from beer_garden.errors import UnknownGardenException
 from beer_garden.garden import create_garden
 from beer_garden.router import _determine_target
@@ -70,22 +65,17 @@ class TestDetermineTarget:
 
 class TestRequestRouting:
 
-    @pytest.fixture(autouse=True)
-    def drop(self):
-        yield
-        Garden.drop_collection()
-        System.drop_collection()
-        Request.drop_collection()
-
     @pytest.fixture
     def localgarden_system(self):
         yield create_system(
-            BrewtilsSystem(
+            System(
                 name="localsystem",
                 version="1.2.3",
                 namespace="somegarden",
                 local=True,
-                instances=[BrewtilsInstance(name="default", status="RUNNING")],
+                instances=[
+                    Instance(name="default", status="RUNNING", id=str(ObjectId()))
+                ],
                 garden_name="somegarden",
             )
         )
@@ -93,7 +83,7 @@ class TestRequestRouting:
     @pytest.fixture
     def localgarden(self, localgarden_system):
         yield create_garden(
-            BrewtilsGarden(
+            Garden(
                 name="somegarden",
                 connection_type="LOCAL",
                 systems=[localgarden_system],
@@ -104,17 +94,22 @@ class TestRequestRouting:
     @pytest.fixture
     def remotegarden(self):
         one_hop = create_garden(
-            BrewtilsGarden(
+            Garden(
                 name="one_hop",
                 connection_type="REMOTE",
                 publishing_connections=[Connection(api="HTTP", status="RECEIVING")],
                 systems=[
-                    BrewtilsSystem(
+                    System(
                         name="one_hop_system",
                         version="1.2.3",
                         namespace="one_hop_garden",
+                        garden_name="one_hop",
                         local=False,
-                        instances=[BrewtilsInstance(name="default", status="RUNNING")],
+                        instances=[
+                            Instance(
+                                name="default", status="RUNNING", id=str(ObjectId())
+                            )
+                        ],
                     )
                 ],
                 version="1.0.0",
@@ -122,19 +117,24 @@ class TestRequestRouting:
         )
 
         two_hop_garden = create_garden(
-            BrewtilsGarden(
+            Garden(
                 name="two_hop",
                 connection_type="REMOTE",
                 publishing_connections=[Connection(api="HTTP", status="RECEIVING")],
                 parent="one_hop",
                 has_parent=True,
                 systems=[
-                    BrewtilsSystem(
+                    System(
                         name="two_hop_system",
                         version="1.2.3",
                         namespace="two_hop_garden",
+                        garden_name="two_hop",
                         local=False,
-                        instances=[BrewtilsInstance(name="default", status="RUNNING")],
+                        instances=[
+                            Instance(
+                                name="default", status="RUNNING", id=str(ObjectId())
+                            )
+                        ],
                     )
                 ],
                 version="1.0.0",
@@ -178,7 +178,7 @@ class TestRequestRouting:
         beer_garden.router.setup_routing()
         operation = Operation(
             operation_type="REQUEST_CREATE",
-            model=BrewtilsRequest(
+            model=Request(
                 system="one_hop_system",
                 system_version="1.2.3",
                 namespace="one_hop_garden",
@@ -195,7 +195,7 @@ class TestRequestRouting:
         beer_garden.router.setup_routing()
         operation = Operation(
             operation_type="REQUEST_CREATE",
-            model=BrewtilsRequest(
+            model=Request(
                 system="two_hop_system",
                 system_version="1.2.3",
                 namespace="two_hop_garden",
@@ -219,7 +219,7 @@ class TestRequestRouting:
 
         operation = Operation(
             operation_type="REQUEST_CREATE",
-            model=BrewtilsRequest(
+            model=Request(
                 system="two_hop_system",
                 system_version="1.2.3",
                 namespace="two_hop_garden",
@@ -251,7 +251,7 @@ class TestRequestRouting:
 
         operation = Operation(
             operation_type="REQUEST_CREATE",
-            model=BrewtilsRequest(
+            model=Request(
                 system="two_hop_system",
                 system_version="1.2.3",
                 namespace="two_hop_garden",

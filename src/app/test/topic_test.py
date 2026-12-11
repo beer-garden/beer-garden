@@ -1,13 +1,8 @@
 import pytest
-from brewtils.models import Command as BrewtilsCommand
-from brewtils.models import Garden as BrewtilsGarden
-from brewtils.models import Instance as BrewtilsInstance
-from brewtils.models import Subscriber as BrewtilsSubscriber
-from brewtils.models import System as BrewtilsSystem
-from brewtils.models import Topic as BrewtilsTopic
+from brewtils.models import Command, Garden, Instance, Subscriber, System, Topic
 
 import beer_garden
-from beer_garden.db.mongo.models import Garden, System, Topic
+from beer_garden.db.mongo.api import count, delete_many
 from beer_garden.garden import create_garden
 from beer_garden.systems import create_system, remove_system
 from beer_garden.topic import (
@@ -25,17 +20,9 @@ from beer_garden.topic import (
 )
 
 
-@pytest.fixture(autouse=True)
-def drop():
-    yield
-    Topic.drop_collection()
-    Garden.drop_collection()
-    System.drop_collection()
-
-
 @pytest.fixture
 def subscriber():
-    return BrewtilsSubscriber(
+    return Subscriber(
         garden="bg",
         namespace="beer-garden",
         system="system",
@@ -47,7 +34,7 @@ def subscriber():
 
 @pytest.fixture
 def subscriber1():
-    return BrewtilsSubscriber(
+    return Subscriber(
         garden="bg",
         namespace="beer-garden",
         system="system",
@@ -56,7 +43,7 @@ def subscriber1():
 
 @pytest.fixture
 def subscriber2():
-    return BrewtilsSubscriber(
+    return Subscriber(
         garden="bg",
         namespace="bg",
         system="system",
@@ -68,7 +55,7 @@ def subscriber2():
 
 @pytest.fixture
 def subscriber3():
-    return BrewtilsSubscriber(
+    return Subscriber(
         system="system",
         version="0.0.1",
         instance="inst",
@@ -78,24 +65,24 @@ def subscriber3():
 
 @pytest.fixture
 def topic1():
-    yield create_topic(BrewtilsTopic(name="foo"))
+    yield create_topic(Topic(name="foo"))
 
 
 @pytest.fixture
 def topic2():
-    yield create_topic(BrewtilsTopic(name="bar"))
+    yield create_topic(Topic(name="bar"))
 
 
 @pytest.fixture
 def local_garden_system():
     yield create_system(
-        BrewtilsSystem(
+        System(
             name="local_system",
             version="1.2.3",
             namespace="local_garden",
             local=True,
-            instances=[BrewtilsInstance(name="1", status="RUNNING")],
-            commands=[BrewtilsCommand(name="command")],
+            instances=[Instance(name="1", status="RUNNING")],
+            commands=[Command(name="command")],
         )
     )
 
@@ -103,7 +90,7 @@ def local_garden_system():
 @pytest.fixture
 def local_garden(local_garden_system):
     yield create_garden(
-        BrewtilsGarden(
+        Garden(
             name="local_garden",
             connection_type="LOCAL",
             systems=[local_garden_system],
@@ -115,18 +102,18 @@ def local_garden(local_garden_system):
 @pytest.fixture
 def remote_garden():
     yield create_garden(
-        BrewtilsGarden(
+        Garden(
             name="remote_garden",
             connection_type="REMOTE",
             systems=[
-                BrewtilsSystem(
+                System(
                     name="remote_system",
                     version="1.2.3",
                     namespace="remote_garden",
                     garden_name="remote_garden",
                     local=False,
-                    instances=[BrewtilsInstance(name="1")],
-                    commands=[BrewtilsCommand(name="command")],
+                    instances=[Instance(name="1")],
+                    commands=[Command(name="command")],
                 )
             ],
             version=beer_garden.__version__,
@@ -140,14 +127,14 @@ class TestTopic:
         """get_topic should allow for retrieval by name"""
         t = get_topic(topic_id=topic1.id)
 
-        assert type(t) is BrewtilsTopic
+        assert type(t) is Topic
         assert t.id == topic1.id
 
     def test_get_topic_name(self, topic1):
         """get_topic should allow for retrieval by name"""
         t = get_topic(topic_name=topic1.name)
 
-        assert type(t) is BrewtilsTopic
+        assert type(t) is Topic
         assert t.name == topic1.name
 
     def test_get_all_topics(self, topic1, topic2):
@@ -158,19 +145,19 @@ class TestTopic:
     def test_upsert_subscriber(self, topic1, subscriber):
         """add subscriber to existing topic"""
         assert len(get_topic(topic1.id).subscribers) == 0
-        new_topic = BrewtilsTopic(name=topic1.name, subscribers=[subscriber])
+        new_topic = Topic(name=topic1.name, subscribers=[subscriber])
         create_topic(new_topic)
         assert len(get_topic(topic1.id).subscribers) == 1
 
     def test_remove_topic_id(self, topic1):
         """remove_topic should remove topic"""
         remove_topic(topic_id=topic1.id)
-        assert len(Topic.objects.filter(id=topic1.id)) == 0
+        assert count(Topic, id=topic1.id) == 0
 
     def test_remove_topic_name(self, topic1):
         """remove_topic should remove topic"""
         remove_topic(topic_name=topic1.name)
-        assert len(Topic.objects.filter(id=topic1.id)) == 0
+        assert count(Topic, id=topic1.id) == 0
 
     def test_add_subscriber(self, topic1, subscriber):
         """add subscriber to existing topic"""
@@ -199,42 +186,43 @@ class TestTopic:
 
     def test_sync_batched(self, local_garden):
 
-        topics_generated = Topic.objects().count()
+        topics_generated = count(Topic)
         assert topics_generated == 1
-        Topic.drop_collection()
 
-        topics_generated = Topic.objects().count()
+        delete_many(Topic)
+
+        topics_generated = count(Topic)
         assert topics_generated == 0
 
         sync_topics_batch()
-        topics_generated = Topic.objects().count()
+        topics_generated = count(Topic)
         assert topics_generated == 1
 
     def test_topic_prune(self, local_garden):
 
-        System.drop_collection()
-        Garden.drop_collection()
+        delete_many(System)
+        delete_many(Garden)
 
-        topics_generated = Topic.objects().count()
+        topics_generated = count(Topic)
         assert topics_generated == 1
 
         prune_topics()
-        topics_generated = Topic.objects().count()
+        topics_generated = count(Topic)
         assert topics_generated == 0
 
     def test_remote_no_topics(self, remote_garden):
 
-        topics_generated = Topic.objects().count()
+        topics_generated = count(Topic)
         assert topics_generated == 0
 
     def test_background_system_topic_prune(self, local_garden_system):
 
-        topics_generated = Topic.objects().count()
+        topics_generated = count(Topic)
         assert topics_generated == 1
 
         remove_system(system=local_garden_system)
 
-        topics_generated = Topic.objects().count()
+        topics_generated = count(Topic)
         assert topics_generated == 0
 
     def test_increase_topic_counter(self, topic1):

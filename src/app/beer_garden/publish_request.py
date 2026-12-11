@@ -110,7 +110,7 @@ def get_garden_name(system: System) -> str:
         str: Garden Name
     """
     gardens = db.query(
-        Garden, include_fields=["name"], filter_params={"systems__contains": system}
+        Garden, include_fields=["name"], raw_query={"system": {"$elemMatch": system}}
     )
     if gardens and len(gardens) == 1:
         return gardens[0].name

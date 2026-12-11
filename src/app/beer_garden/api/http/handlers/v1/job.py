@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
-from brewtils.errors import ModelValidationError, NotFoundError
+from brewtils.errors import ModelValidationError
 from brewtils.models import Job, Operation, Permissions
 from brewtils.schema_parser import SchemaParser
 from brewtils.schemas import JobExportInputSchema, JobSchema
-from mongoengine.errors import ValidationError
 
 from beer_garden.api.http.exceptions import BadRequest
 from beer_garden.api.http.handlers import AuthorizationHandler
@@ -490,8 +489,6 @@ class JobExecutionAPI(AuthorizationHandler):
             await self.process_operation(
                 Operation(operation_type="JOB_EXECUTE", args=[job_id, reset_interval])
             )
-        except ValidationError:
-            raise NotFoundError
         except ModelValidationError as exc:
             raise BadRequest(reason=f"{exc}")
 

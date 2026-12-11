@@ -1,21 +1,19 @@
 # -*- coding: utf-8 -*-
 import logging
 
-from mongoengine.errors import FieldDoesNotExist, InvalidDocumentError
-from pymongo import UpdateMany
+from brewtils.models import Request
+from pymongo import ASCENDING, DESCENDING, IndexModel, UpdateMany
 from pymongo.errors import OperationFailure
 
 import beer_garden.config as config
+from beer_garden.db.mongo.api import get_db
+from beer_garden.db.mongo.schema import MongoSchema
 from beer_garden.errors import IndexOperationError
 
 logger = logging.getLogger(__name__)
 
 
 def update_request_ttl_indexes(command_type, ttl, previous_ttl):
-    from brewtils.models import Request
-    from mongoengine.connection import get_db
-
-    db = get_db()
 
     request_index = f"{command_type.lower()}_updated_at_index_tt"
     gridfs_index = f"{command_type.lower()}_updated_at_gridfs_index_ttl"
@@ -25,101 +23,97 @@ def update_request_ttl_indexes(command_type, ttl, previous_ttl):
     file_chunk_index = f"{command_type.lower()}_updated_at_file_chunk_index_ttl"
 
     if ttl != previous_ttl or ttl < 0:
-        if request_index in db["request"].index_information():
-            db["request"].drop_index(request_index)
+        if request_index in get_db()["request"].index_information():
+            get_db()["request"].drop_index(request_index)
             logger.warning(f"Dropped old {request_index} index")
 
-        if gridfs_index in db["fs.files"].index_information():
-            db["fs.files"].drop_index(gridfs_index)
+        if gridfs_index in get_db()["fs.files"].index_information():
+            get_db()["fs.files"].drop_index(gridfs_index)
             logger.warning(f"Dropped old {gridfs_index} index")
 
-        if gridfs_chunk_index in db["fs.chunks"].index_information():
-            db["fs.chunks"].drop_index(gridfs_chunk_index)
+        if gridfs_chunk_index in get_db()["fs.chunks"].index_information():
+            get_db()["fs.chunks"].drop_index(gridfs_chunk_index)
             logger.warning(f"Dropped old {gridfs_chunk_index} index")
 
-        if raw_file_index in db["raw_file"].index_information():
-            db["raw_file"].drop_index(raw_file_index)
-            logger.warning(f"Dropped old {raw_file_index} index")
-
-        if file_index in db["file"].index_information():
-            db["file"].drop_index(file_index)
+        if file_index in get_db()["file"].index_information():
+            get_db()["file"].drop_index(file_index)
             logger.warning(f"Dropped old {file_index} index")
 
-        if file_chunk_index in db["file_chunk"].index_information():
-            db["file_chunk"].drop_index(file_chunk_index)
+        if file_chunk_index in get_db()["file_chunk"].index_information():
+            get_db()["file_chunk"].drop_index(file_chunk_index)
             logger.warning(f"Dropped old {file_chunk_index} index")
 
     if ttl > -1:
-        if request_index not in db["request"].index_information():
-            db["request"].create_index(
+        if request_index not in get_db()["request"].index_information():
+            get_db()["request"].create_index(
                 [("updated_at", 1)],
                 name=request_index,
                 expireAfterSeconds=ttl * 60,
                 partialFilterExpression={
                     "root_command_type": command_type,
-                    "status": {"$in": Request.COMPLETED_STATUSES},
+                    "status": {"$in": list(Request.COMPLETED_STATUSES)},
                 },
             )
             logger.warning(f"Created new {request_index} index")
 
-        if gridfs_index not in db["fs.files"].index_information():
-            db["fs.files"].create_index(
+        if gridfs_index not in get_db()["fs.files"].index_information():
+            get_db()["fs.files"].create_index(
                 [("updated_at", 1)],
                 name=gridfs_index,
                 expireAfterSeconds=ttl * 60,
                 partialFilterExpression={
                     "root_command_type": command_type,
-                    "status": {"$in": Request.COMPLETED_STATUSES},
+                    "status": {"$in": list(Request.COMPLETED_STATUSES)},
                 },
             )
             logger.warning(f"Created new {gridfs_index} index")
 
-        if gridfs_chunk_index not in db["fs.chunks"].index_information():
-            db["fs.chunks"].create_index(
+        if gridfs_chunk_index not in get_db()["fs.chunks"].index_information():
+            get_db()["fs.chunks"].create_index(
                 [("updated_at", 1)],
                 name=gridfs_chunk_index,
                 expireAfterSeconds=ttl * 60,
                 partialFilterExpression={
                     "root_command_type": command_type,
-                    "status": {"$in": Request.COMPLETED_STATUSES},
+                    "status": {"$in": list(Request.COMPLETED_STATUSES)},
                 },
             )
             logger.warning(f"Created new {gridfs_chunk_index} index")
 
-        if raw_file_index not in db["raw_file"].index_information():
-            db["raw_file"].create_index(
+        if raw_file_index not in get_db()["raw_file"].index_information():
+            get_db()["raw_file"].create_index(
                 [("updated_at", 1)],
                 name=raw_file_index,
                 expireAfterSeconds=ttl * 60,
                 partialFilterExpression={
                     "root_command_type": command_type,
-                    "status": {"$in": Request.COMPLETED_STATUSES},
+                    "status": {"$in": list(Request.COMPLETED_STATUSES)},
                 },
             )
             logger.warning(f"Created new {raw_file_index} index")
 
-        if file_index not in db["file"].index_information():
-            db["file"].create_index(
+        if file_index not in get_db()["file"].index_information():
+            get_db()["file"].create_index(
                 [("updated_at", 1)],
                 name=file_index,
                 expireAfterSeconds=ttl * 60,
                 partialFilterExpression={
                     "owner_type": "REQUEST",
                     "root_command_type": command_type,
-                    "status": {"$in": Request.COMPLETED_STATUSES},
+                    "status": {"$in": list(Request.COMPLETED_STATUSES)},
                 },
             )
             logger.warning(f"Created new {file_index} index")
 
-        if file_chunk_index not in db["file_chunk"].index_information():
-            db["file_chunk"].create_index(
+        if file_chunk_index not in get_db()["file_chunk"].index_information():
+            get_db()["file_chunk"].create_index(
                 [("updated_at", 1)],
                 name=file_chunk_index,
                 expireAfterSeconds=ttl * 60,
                 partialFilterExpression={
                     "owner_type": "REQUEST",
                     "root_command_type": command_type,
-                    "status": {"$in": Request.COMPLETED_STATUSES},
+                    "status": {"$in": list(Request.COMPLETED_STATUSES)},
                 },
             )
             logger.warning(f"Created new {file_chunk_index} index")
@@ -127,27 +121,23 @@ def update_request_ttl_indexes(command_type, ttl, previous_ttl):
 
 def update_file_ttl_indexes(ttl, previous_ttl):
 
-    from mongoengine.connection import get_db
-
-    db = get_db()
-
     file_index = "updated_at_file_index_ttl"
     file_chunk_index = "updated_at_file_chunk_index_ttl"
 
     if ttl != previous_ttl or ttl < 0:
 
-        if file_index in db["file"].index_information():
-            db["file"].drop_index(file_index)
+        if file_index in get_db()["file"].index_information():
+            get_db()["file"].drop_index(file_index)
             logger.warning(f"Dropped old {file_index} index")
 
-        if file_chunk_index in db["file_chunk"].index_information():
-            db["file_chunk"].drop_index(file_chunk_index)
+        if file_chunk_index in get_db()["file_chunk"].index_information():
+            get_db()["file_chunk"].drop_index(file_chunk_index)
             logger.warning(f"Dropped old {file_chunk_index} index")
 
     if ttl > -1:
 
-        if file_index not in db["file"].index_information():
-            db["file"].create_index(
+        if file_index not in get_db()["file"].index_information():
+            get_db()["file"].create_index(
                 [("updated_at", 1)],
                 name=file_index,
                 expireAfterSeconds=ttl * 60,
@@ -158,8 +148,8 @@ def update_file_ttl_indexes(ttl, previous_ttl):
             )
             logger.warning(f"Created new {file_index} index")
 
-        if file_chunk_index not in db["file_chunk"].index_information():
-            db["file_chunk"].create_index(
+        if file_chunk_index not in get_db()["file_chunk"].index_information():
+            get_db()["file_chunk"].create_index(
                 [("updated_at", 1)],
                 name=file_chunk_index,
                 expireAfterSeconds=ttl * 60,
@@ -171,15 +161,12 @@ def update_file_ttl_indexes(ttl, previous_ttl):
 
 
 def update_ttl_indexes():
-    from mongoengine.connection import get_db
-
-    db = get_db()
 
     action_ttl = config.get("db.prune.ttl.action", default=-1)
     info_ttl = config.get("db.prune.ttl.info", default=15)
     file_ttl = config.get("db.prune.ttl.file", default=15)
 
-    previous_config = db.get_collection("configuration").find_one()
+    previous_config = get_db()["configuration"].find_one()
 
     if not previous_config:
         previous_config = {}
@@ -198,7 +185,45 @@ def update_ttl_indexes():
     update_file_ttl_indexes(file_ttl, previous_config.get("file_ttl", 15))
 
 
-def check_indexes(document_class):
+def ensure_indexes(schema: MongoSchema):
+    existing = get_db()[schema.collection].index_information()
+
+    schema_indexes = []
+    for spec_index in schema.indexes:
+        if isinstance(spec_index, dict):
+
+            if spec_index["name"] not in existing:
+                logger.warning(
+                    "Found missing %s index for %s, about to build it. This could "
+                    "take a while :)",
+                    spec_index["name"],
+                    schema.collection,
+                )
+
+            new_index = {"background": True}
+            fields = []
+            for key, value in spec_index.items():
+                if key == "fields":
+                    fields = value
+                else:
+                    new_index[key] = value
+
+            ordered_fields = []
+            for field in fields:
+                if field.startswith("-"):
+                    ordered_fields.append((field[1:], DESCENDING))
+                else:
+                    ordered_fields.append((field, ASCENDING))
+
+            if "expireAfterSeconds" in new_index and len(ordered_fields) > 1:
+                raise IndexOperationError("Expiration can only have one target field")
+            schema_indexes.append(IndexModel(ordered_fields, **new_index))
+
+    if len(schema_indexes) > 0:
+        get_db()[schema.collection].create_indexes(schema_indexes)
+
+
+def check_indexes(schema: MongoSchema):
     """Ensures indexes are correct.
 
     If any indexes are missing they will be created.
@@ -207,7 +232,7 @@ def check_indexes(document_class):
     that collection will be dropped and rebuilt.
 
     Args:
-        document_class (Document): The document class
+        schema (MongoSchema): The model schema
 
     Returns:
         None
@@ -216,18 +241,16 @@ def check_indexes(document_class):
         beergarden.IndexOperationError
     """
 
-    from .models import Request
-
     try:
 
-        existing = document_class._get_collection().index_information()
+        existing = get_db()[schema.collection].index_information()
 
-        if document_class == Request and "parent_instance_index" in existing:
+        if schema.collection == "request" and "parent_instance_index" in existing:
             raise IndexOperationError("Old Request index found, rebuilding")
 
         # Build up list of current indexes
         spec_indexes = []
-        for spec_index in document_class._meta["indexes"]:
+        for spec_index in schema.indexes:
             if isinstance(spec_index, dict):
                 spec_indexes.append(spec_index["name"])
             elif isinstance(spec_index, str):
@@ -243,36 +266,16 @@ def check_indexes(document_class):
                     "Found extra %s index for %s, about to delete it. This could "
                     "take a while :)",
                     index,
-                    document_class.__name__,
+                    schema.collection,
                 )
-                document_class._get_collection().drop_index(index)
+                get_db()[schema.collection].drop_index(index)
 
-        # Add missing indexes
-        for spec_index in document_class._meta["indexes"]:
-            if isinstance(spec_index, dict):
-
-                if spec_index["name"] not in existing:
-                    new_index = {"background": True}
-                    for key, value in spec_index.items():
-                        if key == "fields":
-                            new_index["keys"] = value
-                        else:
-                            new_index[key] = value
-
-                    logger.warning(
-                        "Found missing %s index for %s, about to build it. This could "
-                        "take a while :)",
-                        spec_index["name"],
-                        document_class.__name__,
-                    )
-                    document_class.create_index(**new_index)
-
-        document_class.ensure_indexes()
+        ensure_indexes(schema)
 
     except (IndexOperationError, OperationFailure):
         logger.warning(
             "%s collection indexes verification failed, attempting to rebuild",
-            document_class.__name__,
+            schema.collection,
         )
 
         # Unfortunately mongoengine sucks. The index that failed is only
@@ -283,16 +286,16 @@ def check_indexes(document_class):
         # small and built in the background anyway just redo all of them
 
         try:
-            document_class._get_collection().drop_indexes()
-            logger.warning("Dropped indexes for %s collection", document_class.__name__)
+            get_db()[schema.collection].drop_indexes()
+            logger.warning("Dropped indexes for %s collection", schema.collection)
         except OperationFailure:
             logger.error(
                 "Dropping %s indexes failed, please check the database configuration",
-                document_class.__name__,
+                schema.collection,
             )
             raise
 
-        if document_class == Request:
+        if schema.collection == "request":
             logger.warning(
                 "Request definition is potentially out of date. About to check and "
                 "update if necessary - this could take several minutes."
@@ -304,39 +307,24 @@ def check_indexes(document_class):
             logger.warning("Request definition check/update complete.")
 
         try:
-            document_class.ensure_indexes()
-            logger.warning("%s indexes rebuilt successfully", document_class.__name__)
+            ensure_indexes(schema)
+            logger.warning("%s indexes rebuilt successfully", schema.collection)
         except OperationFailure:
             logger.error(
                 "%s index rebuild failed, please check the database configuration",
-                document_class.__name__,
+                schema.collection,
             )
             raise
 
-    try:
-        if document_class.objects.count() > 0:
-            document_class.objects.first()
-        logger.info("%s table looks good", document_class.__name__)
-    except (FieldDoesNotExist, InvalidDocumentError):
-        logger.error(
-            (
-                "%s table failed to load properly to validate old indexes and "
-                "fields, please check the Change Log for any major model changes"
-            ),
-            document_class.__name__,
-        )
-        raise
-
 
 def _update_request_has_parent_model():
-    from .models import Request
+    from .schema import Request as SchemaRequest
 
     updates = []
-    raw_collection = Request._get_collection()
     updates.append(UpdateMany({"parent_id": None}, {"$set": {"has_parent": False}}))
     updates.append(
         UpdateMany(
             {"parent_id": {"$not": {"$eq": None}}}, {"$set": {"has_parent": True}}
         )
     )
-    raw_collection.bulk_write(updates, ordered=False)
+    get_db()[SchemaRequest.collection].bulk_write(updates, ordered=False)

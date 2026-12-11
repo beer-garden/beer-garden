@@ -1,222 +1,144 @@
-# -*- coding: utf-8 -*-
 import json
 import logging
-from typing import List, Optional, Type, Union
+from typing import List, Optional
+from uuid import UUID
 
-import brewtils.models
-import gridfs
+import pymongo
 from box import Box
 from brewtils.models import BaseModel
 from brewtils.schema_parser import SchemaParser
 from bson.errors import InvalidId
 from bson.objectid import ObjectId
-from mongoengine import (
-    ConnectionFailure,
-    DoesNotExist,
-    NotUniqueError,
-    QuerySet,
-    connect,
-    register_connection,
-)
-from mongoengine.connection import get_db
-from mongoengine.queryset.visitor import Q, QCombination
-from pymongo import InsertOne, ReplaceOne, UpdateOne
+from gridfs.asynchronous import AsyncGridFSBucket
+from gridfs.synchronous import GridFSBucket
+from pymongo import AsyncMongoClient, InsertOne, MongoClient, UpdateOne
+from pymongo.errors import ConnectionFailure, DuplicateKeyError
 
-import beer_garden.db.mongo.models
-from beer_garden.db.mongo.indexes import check_indexes, update_ttl_indexes
-from beer_garden.db.mongo.migration import ensure_model_migration
-from beer_garden.db.mongo.models import MongoModel
-from beer_garden.db.mongo.parser import MongoParser
-from beer_garden.db.mongo.util import (
-    ensure_local_garden,
-    is_legacy_mongodb,
-    reset_last_configuration,
+import beer_garden.config as config
+from beer_garden.db.mongo.schema import (
+    ModelItem,
+    ModelType,
+    from_brewtils,
+    get_collection_schema,
+    to_brewtils,
 )
-from beer_garden.errors import NotUniqueException
+from beer_garden.errors import NotFoundException, NotUniqueException
 
 logger = logging.getLogger(__name__)
-
-ModelType = Union[
-    Type[brewtils.models.Command],
-    Type[brewtils.models.Instance],
-    Type[brewtils.models.Job],
-    Type[brewtils.models.Request],
-    Type[brewtils.models.RequestTemplate],
-    Type[brewtils.models.System],
-    Type[brewtils.models.Garden],
-    Type[brewtils.models.File],
-    Type[brewtils.models.FileChunk],
-    Type[brewtils.models.Topic],
-    Type[brewtils.models.Subscriber],
-]
-
-ModelItem = Union[
-    brewtils.models.Command,
-    brewtils.models.Instance,
-    brewtils.models.Job,
-    brewtils.models.Request,
-    brewtils.models.RequestTemplate,
-    brewtils.models.System,
-    brewtils.models.Garden,
-    brewtils.models.File,
-    brewtils.models.FileChunk,
-    brewtils.models.Topic,
-    brewtils.models.Subscriber,
-    brewtils.models.AliasUserMap,
-]
-
-_model_map = {}
-for model_name in beer_garden.db.mongo.models.__all__:
-    mongo_class = getattr(beer_garden.db.mongo.models, model_name)
-
-    brewtils_model = getattr(mongo_class, "brewtils_model", None)
-
-    if brewtils_model:
-        _model_map[brewtils_model] = mongo_class
+async_db: Optional[AsyncMongoClient] = None
+sync_db: Optional[MongoClient] = None
 
 
-def from_brewtils(obj: ModelItem) -> MongoModel:
-    """Convert an item from its Brewtils model to its Mongo one.
-
-    Args:
-        obj: The Brewtils model item
-
-    Returns:
-        The Mongo model item
-
-    """
-    model_dict = SchemaParser.serialize(obj, to_string=False)
-    mongo_obj = MongoParser.parse(model_dict, type(obj), from_string=False)
-    return mongo_obj
+def get_db():
+    if sync_db is None:
+        create_connection(db_config=config.get("db"))
+    return sync_db
 
 
-def to_brewtils(
-    obj: Union[MongoModel, List[MongoModel], QuerySet],
-) -> Union[ModelItem, List[ModelItem], None]:
-    """Convert an item from its Mongo model to its Brewtils one
-
-    Args:
-        obj: The Mongo model item or QuerySet
-
-    Returns:
-        The Brewtils model item
-
-    """
-    if obj is None:
-        return obj
-
-    if isinstance(obj, (list, QuerySet)):
-        if len(obj) == 0:
-            return []
-
-        model_class = obj[0].brewtils_model
-        many = True
-    else:
-        model_class = obj.brewtils_model
-        many = False
-
-    if many:
-        for item in obj:
-            if getattr(item, "pre_serialize", None):
-                item.pre_serialize()
-    else:
-        if getattr(obj, "pre_serialize", None):
-            obj.pre_serialize()
-
-    serialized = MongoParser.serialize(obj, to_string=True)
-    parsed = SchemaParser.parse(serialized, model_class, from_string=True, many=many)
-
-    return parsed
+def async_get_db():
+    if async_db is None:
+        async_create_connection(db_config=config.get("db"))
+    return async_db
 
 
-def check_connection(db_config: Box):
-    """Check connectivity to the mongo database
-
-    Args:
-        db_config: Yapconf-generated configuration object
-
-    Returns:
-        bool: True if successful, False otherwise (unable to connect)
-
-    Raises:
-        Any mongoengine error *except* ConnectionFailure
-    """
-    try:
-        # Set timeouts here to a low value - we don't want to wait 30
-        # seconds if there's no database
-        conn = connect(
-            alias="aliveness",
-            db=db_config["name"],
-            socketTimeoutMS=1000,
-            serverSelectionTimeoutMS=1000,
-            **db_config["connection"],
-        )
-
-    except ConnectionFailure as ex:
-        logger.debug(ex)
-        return False
-
-    try:
-        # Checking for timeout error
-        logger.debug("Attempting connection")
-        conn.server_info()
-    except Exception as ex:
-        logger.debug(ex)
-        return False
-
-    return True
-
-
-def create_connection(connection_alias: str = "default", db_config: Box = None) -> None:
+def async_create_connection(db_config: Box = None) -> None:
     """Register a database connection
 
     Args:
-        connection_alias: Alias for this connection
         db_config: Yapconf-generated configuration object
 
     Returns:
         None
     """
-    # Now register the default connection with real timeouts
-    # Yes, mongoengine uses 'db' in connect and 'name' in register_connection
-    register_connection(
-        connection_alias,
-        name=db_config["name"],
-        **db_config["connection"],
+    global async_db
+
+    async_conn = AsyncMongoClient(
+        host=config.get("connection.host", db_config),
+        port=config.get("connection.port", db_config),
+        username=config.get("connection.username", db_config),
+        password=config.get("connection.password", db_config),
+        authSource=config.get("connection.authentication_source", db_config),
+        tz_aware=True,
     )
+    async_db = async_conn[config.get("name", db_config)]
 
 
-def initial_setup():
-    """Do everything necessary to ensure the database is in a 'good' state"""
+def create_connection(db_config: Box = None) -> None:
+    """Register a database connection
 
-    ensure_model_migration()
+    Args:
+        db_config: Yapconf-generated configuration object
 
-    for doc in (
-        beer_garden.db.mongo.models.Garden,
-        beer_garden.db.mongo.models.Job,
-        beer_garden.db.mongo.models.Request,
-        beer_garden.db.mongo.models.System,
-        beer_garden.db.mongo.models.UserToken,
-        beer_garden.db.mongo.models.User,
-        beer_garden.db.mongo.models.Role,
-        beer_garden.db.mongo.models.Replication,
-        beer_garden.db.mongo.models.Topic,
-    ):
-        check_indexes(doc)
+    Returns:
+        None
+    """
+    global sync_db
 
-    if not is_legacy_mongodb():
-        update_ttl_indexes()
-
-    # This sets the last configuration for future migrations to reference
-    reset_last_configuration()
-
-    ensure_local_garden()
+    sync_conn = MongoClient(
+        host=config.get("connection.host", db_config),
+        port=config.get("connection.port", db_config),
+        username=config.get("connection.username", db_config),
+        password=config.get("connection.password", db_config),
+        authSource=config.get("connection.authentication_source", db_config),
+        tz_aware=True,
+    )
+    sync_db = sync_conn[config.get("name", db_config)]
 
 
-def get_job_store():
-    from beer_garden.db.mongo.jobstore import MongoJobStore
+async def async_check_connection(db_config):
+    """Check connectivity to the mongo database
 
-    return MongoJobStore()
+    Returns:
+        bool: True if successful, False otherwise (unable to connect)
+
+    Raises:
+        Any pymongo error *except* ConnectionFailure
+    """
+
+    try:
+        async_conn = AsyncMongoClient(
+            host=config.get("connection.host", db_config),
+            port=config.get("connection.port", db_config),
+            username=config.get("connection.username", db_config),
+            password=config.get("connection.password", db_config),
+            authSource=config.get("connection.authentication_source", db_config),
+            tz_aware=True,
+        )
+        # The ping command is lightweight and forces a server connection check
+        await async_conn.admin.command("ping")
+        async_conn.close()
+        return True
+    except ConnectionFailure as ex:
+        logger.debug(ex)
+        return False
+
+
+def check_connection(db_config):
+    """Check connectivity to the mongo database
+
+    Returns:
+        bool: True if successful, False otherwise (unable to connect)
+
+    Raises:
+        Any pymongo error *except* ConnectionFailure
+    """
+
+    try:
+        sync_conn = MongoClient(
+            host=config.get("connection.host", db_config),
+            port=config.get("connection.port", db_config),
+            username=config.get("connection.username", db_config),
+            password=config.get("connection.password", db_config),
+            authSource=config.get("connection.authentication_source", db_config),
+            tz_aware=True,
+        )
+        # The ping command is lightweight and forces a server connection check
+        sync_conn.admin.command("ping")
+        sync_conn.close()
+        return True
+    except ConnectionFailure as ex:
+        logger.debug(ex)
+        return False
 
 
 def combine_raw_query(raw_query: dict, new_query: dict):
@@ -303,6 +225,9 @@ def update_value(key: str, value):
                 return update_value(key, value.id)
             if hasattr(value, "_id"):
                 return update_value(key, value._id)
+
+    if isinstance(value, UUID):
+        return str(value)
 
     return value
 
@@ -440,10 +365,104 @@ def kwargs_raw_query(**kwargs):
     return query
 
 
+def _query_variables(model_class: ModelType, **kwargs):
+
+    schema = get_collection_schema(model_class)
+
+    # Not Needed at this level
+    kwargs.pop("serialize_kwargs", None)
+
+    raw_query = from_brewtils(kwargs.pop("raw_query", None))
+
+    filter_params = kwargs.pop("filter_params", None)
+
+    include_fields = kwargs.pop("include_fields", None)
+    exclude_fields = kwargs.pop("exclude_fields", None)
+
+    find_fields = kwargs.pop("projection", None)
+    order_by = kwargs.pop("order_by", None)
+    start = int(kwargs.pop("start")) if kwargs.get("start") else None
+    length = int(kwargs.pop("length")) if kwargs.get("length") else None
+
+    text_search = kwargs.pop("text_search", None)
+
+    hint = kwargs.pop("hint", None)
+
+    filter = combine_raw_query(raw_query, kwargs_raw_query(**kwargs))
+    if filter_params:
+        filter = combine_raw_query(filter, kwargs_raw_query(**filter_params))
+
+    if text_search:
+        filter = combine_raw_query(filter, {"$text": {"$search": text_search}})
+
+    find_kwargs = {}
+
+    if include_fields:
+        if find_fields is None:
+            find_fields = {}
+
+        for include_field in include_fields:
+            find_fields[include_field] = 1
+    if exclude_fields:
+        if find_fields is None:
+            find_fields = {}
+
+        for exclude_field in exclude_fields:
+            find_fields[exclude_field] = 0
+
+    if order_by:
+        if order_by.startswith("-"):
+            find_kwargs["sort"] = [(order_by[1:], pymongo.DESCENDING)]
+        else:
+            find_kwargs["sort"] = [(order_by, pymongo.ASCENDING)]
+
+    if start is not None:
+        find_kwargs["skip"] = start
+
+    if length is not None:
+        find_kwargs["limit"] = length
+
+    if (
+        hint
+        and len(schema.indexes) > 0
+        and any(index["name"] == hint for index in schema.indexes)
+    ):
+        find_kwargs["hint"] = hint
+
+    if filter is None:
+        filter = {}
+    return (schema, filter, find_fields, find_kwargs, length)
+
+
+async def async_count(
+    model_class: ModelType,
+    **kwargs,
+) -> int:
+    """Count the number of items matching a query
+
+    Args:
+        model_class: The Brewtils model class to query for
+        raw_query:
+        **kwargs: Arguments to control the query. Equivalent to 'filter_params' from the
+            'query' function.
+
+    Returns:
+        The number of items
+
+    """
+
+    schema, filter, *_ = _query_variables(model_class, **kwargs)
+
+    total = await async_get_db()[schema.collection].count_documents(filter)
+
+    if total is None:
+        return 0
+
+    return total
+
+
 def count(
     model_class: ModelType,
-    q_filter: Union[Q, QCombination, None] = None,
-    raw_query: dict = None,
     **kwargs,
 ) -> int:
     """Count the number of items matching a query
@@ -457,30 +476,150 @@ def count(
         The number of items
 
     """
+    schema, filter, *_ = _query_variables(model_class, **kwargs)
 
-    if raw_query or kwargs:
-        query_set = _model_map[model_class].objects(
-            __raw__=combine_raw_query(raw_query, kwargs_raw_query(**kwargs))
-        )
-    else:
-        query_set = _model_map[model_class].objects
+    try:
+        total = get_db()[schema.collection].count_documents(filter)
+    except Exception as ex:
+        raise ex
 
-    if q_filter:
-        query_set = query_set.filter(q_filter)
-
-    return query_set.count()
+    if total is None:
+        return 0
+    return total
 
 
-def query_unique(
-    model_class: ModelType, raise_missing=False, raw_query: dict = None, **kwargs
-) -> Optional[ModelItem]:
+async def async_update_one(
+    collection: str | ModelType = None,
+    raw_query: dict = None,
+    update: dict = None,
+    reload_model=True,
+) -> None | ModelType:
+    """Update a single document
+
+    Args:
+        collection: Name of collection to modify
+        filter: Filter parameters
+        update: Update parameter
+
+    Returns:
+        None
+
+    """
+
+    if not isinstance(collection, str):
+        schema = get_collection_schema(collection)
+        collection = schema.collection
+    await async_get_db()[collection].update_one(filter=raw_query, update=update)
+
+    if reload_model:
+        updated_model = await async_query_unique(collection, raw_query=raw_query)
+        return updated_model
+
+
+def update_one(
+    collection: str | ModelType = None,
+    raw_query: dict = None,
+    update: dict = None,
+    reload_model=True,
+) -> None | ModelType:
+    """Update a single document
+
+    Args:
+        collection: Name of collection to modify
+        filter: Filter parameters
+        update: Update parameter
+
+    Returns:
+        None
+
+    """
+
+    if not isinstance(collection, str):
+        schema = get_collection_schema(collection)
+        collection = schema.collection
+
+    results = get_db()[collection].update_one(filter=raw_query, update=update)
+
+    if results.matched_count == 0:
+        raise Exception("Failed to match models in database")
+
+    if reload_model:
+        return query_unique(collection, raw_query=raw_query)
+
+
+async def async_update(update: ModelType) -> Optional[ModelItem]:
+    """Update a single document
+
+    Returns:
+        None
+
+    """
+
+    schema = get_collection_schema(update)
+
+    update_dict = from_brewtils(update, schema)
+
+    await update_one(
+        collection=schema.collection,
+        raw_query={"_id": update_dict["_id"]},
+        update={"$set": update_dict},
+        reload_model=False,
+    )
+
+    return update
+
+
+def update(update: ModelType) -> Optional[ModelItem]:
+    """Update a single document
+
+    Returns:
+        None
+
+    """
+
+    schema = get_collection_schema(update)
+
+    update_dict = from_brewtils(update, schema)
+
+    ref_id = update_dict.pop("_id")
+    update_one(
+        collection=schema.collection,
+        raw_query={"_id": ref_id},
+        update={"$set": update_dict},
+        reload_model=False,
+    )
+
+    return update
+
+
+async def async_query(model: ModelType, **kwargs):
+
+    schema, filter, find_fields, find_kwargs, length = _query_variables(model, **kwargs)
+    cursor = async_get_db()[schema.collection].find(filter, find_fields, **find_kwargs)
+
+    docs = await cursor.to_list(length=length)
+
+    return to_brewtils(docs, schema)
+
+
+def query(model: ModelType, **kwargs):
+    schema, filter, find_fields, find_kwargs, length = _query_variables(model, **kwargs)
+
+    cursor = get_db()[schema.collection].find(filter, find_fields, **find_kwargs)
+
+    docs = cursor.to_list(length=length)
+
+    return to_brewtils(docs, schema)
+
+
+async def async_query_unique(model: ModelType, raise_missing=False, **kwargs):
     """Query a collection for a unique item
 
     This will search a collection for a single specific item.
 
     If no item matching the kwarg parameters is found:
     - Will return None if raise_missing=False
-    - Will raise a DoesNotExist exception if raise_missing=True
+    - Will raise a NotFoundException exception if raise_missing=True
 
     If more than one item matching is found a MultipleObjectsReturned will be raised.
 
@@ -495,181 +634,87 @@ def query_unique(
         A single Brewtils model
 
     Raises:
-        mongoengine.DoesNotExist: No matching item exists (only if raise_missing=True)
-        mongoengine.MultipleObjectsReturned: More than one matching item exists
+        NotFoundException: No matching item exists (only if raise_missing=True)
 
     """
+    schema, filter, find_fields, *_ = _query_variables(model, **kwargs)
+    doc = await async_get_db()[schema.collection].find_one(
+        filter=filter,
+        projection=find_fields,
+    )
 
-    try:
+    if doc is None and raise_missing:
+        raise NotFoundException
 
-        include_fields = kwargs.pop("include_fields", None)
-        exclude_fields = kwargs.pop("exclude_fields", None)
-
-        if kwargs:
-            raw_query = combine_raw_query(raw_query, kwargs_raw_query(**kwargs))
-        if raw_query:
-            query_set = _model_map[model_class].objects(__raw__=raw_query)
-        else:
-            query_set = _model_map[model_class].objects
-
-        if include_fields:
-            query_set = query_set.only(*include_fields)
-        elif exclude_fields:
-            query_set = query_set.exclude(*exclude_fields)
-
-        return to_brewtils(query_set.get())
-    except DoesNotExist:
-        if raise_missing:
-            raise
-        return None
+    return to_brewtils(doc, schema)
 
 
-def query(
-    model_class: ModelType, q_filter: Union[Q, QCombination, None] = None, **kwargs
-) -> List[ModelItem]:
-    """Query a collection
+def query_unique(model: ModelType, raise_missing=False, **kwargs):
+    """Query a collection for a unique item
 
-    It's possible to specify `include_fields` _and_ `exclude_fields`. This doesn't make
-    a lot of sense, but you can do it. If the same field is in both `exclude_fields`
-    takes priority (the field will NOT be included in the response).
+    This will search a collection for a single specific item.
+
+    If no item matching the kwarg parameters is found:
+    - Will return None if raise_missing=False
+    - Will raise a NotFoundException exception if raise_missing=True
+
+    If more than one item matching is found a MultipleObjectsReturned will be raised.
 
     Args:
         model_class: The Brewtils model class to query for
-        q_filter: Q or QCombination filter to be applied to the QuerySet
-        **kwargs: Arguments to control the query. Valid options are:
-            raw_query: Dict of raw mongo query
-            filter_params: Dict of filtering parameters
-            order_by: Field that will be used to order the result list
-            include_fields: Model fields to include
-            exclude_fields: Model fields to exclude
-            dereference_nested: Flag specifying if related models should be fetched
-            text_search: A text search parameter
-            hint: A hint specifying the index to use (cannot be used with text_search)
-            start: Slicing start
-            length: Slicing count
+        raise_missing: If True, raise an exception if an item matching the query is not
+            found. If False, will return None in that case.
+        **kwargs: Arguments to control the query. Equivalent to 'filter_params' from the
+            'query' function.
 
     Returns:
-        A list of Brewtils models
+        A single Brewtils model
 
+    Raises:
+        NotFoundException: No matching item exists (only if raise_missing=True)
     """
+    schema, filter, find_fields, *_ = _query_variables(model, **kwargs)
+    if schema.collection is None:
+        raise Exception("missing Collection")
+    doc = get_db()[schema.collection].find_one(
+        filter=filter,
+        projection=find_fields,
+    )
 
-    filter_params = kwargs.get("filter_params")
-    raw_query = kwargs.get("raw_query")
-    if filter_params:
-        raw_query = combine_raw_query(raw_query, kwargs_raw_query(**filter_params))
-    if raw_query:
-        query_set = _model_map[model_class].objects(__raw__=raw_query)
-    else:
-        query_set = _model_map[model_class].objects
+    if doc is None and raise_missing:
+        raise NotFoundException
 
-    if q_filter:
-        query_set = query_set.filter(q_filter)
-
-    # Bad things happen if you try to use a hint with a text search.
-    if kwargs.get("text_search"):
-        query_set = query_set.search_text(kwargs.get("text_search"))
-    elif kwargs.get("hint"):
-        # Sanity check - if index is 'bad' just let mongo deal with it
-        if kwargs.get("hint") in _model_map[model_class].index_names():
-            query_set = query_set.hint(kwargs.get("hint"))
-
-    if kwargs.get("order_by"):
-        query_set = query_set.order_by(kwargs.get("order_by"))
-
-    if kwargs.get("include_fields"):
-        query_set = query_set.only(*kwargs.get("include_fields"))
-
-    if kwargs.get("exclude_fields"):
-        query_set = query_set.exclude(*kwargs.get("exclude_fields"))
-
-    if not kwargs.get("dereference_nested", True):
-        query_set = query_set.no_dereference()
-
-    if kwargs.get("start"):
-        query_set = query_set.skip(int(kwargs.get("start")))
-
-    if kwargs.get("length"):
-        query_set = query_set.limit(int(kwargs.get("length")))
-
-    return [] if len(query_set) == 0 else to_brewtils(query_set)
+    return to_brewtils(doc, schema)
 
 
-def create_direct(obj: ModelItem) -> ModelItem:
-    """Save a new item to the database, that already has an ID
-
-    If the Mongo model corresponding to the Brewtils model has a "pre_save"
-    or "post_save" functions, those will be executed. The Original model is
-    returned without any of the database modifications and is written directly
-    into the collection bypassing MongoEngine
-
-    This is not to be utilized for models that have DBRef objects
+async def async_create(obj: ModelItem) -> ModelItem:
+    """Save a new item to the database
 
     Args:
         obj: The Brewtils model to save
 
     Returns:
-        The provided Brewtils model
+        The saved Brewtils model
 
     """
 
-    if not hasattr(obj, "id"):
-        return create(obj)
+    schema = get_collection_schema(obj)
 
-    mongo_obj: MongoModel = from_brewtils(obj)
-    if hasattr(mongo_obj, "_pre_save"):
-        mongo_obj._pre_save()
+    try:
+        result = await async_get_db()[schema.collection].insert_one(
+            from_brewtils(obj, schema)
+        )
 
-    type(mongo_obj)._get_collection().bulk_write(
-        [InsertOne(mongo_obj.to_mongo().to_dict())]
-    )
+        obj.id = str(result.inserted_id)
 
-    if hasattr(mongo_obj, "_post_save"):
-        mongo_obj._post_save()
-
-    return obj
-
-
-def update_direct(obj: ModelItem) -> ModelItem:
-    """Update a item to the database
-
-    If the Mongo model corresponding to the Brewtils model has a "pre_save"
-    or "post_save" functions, those will be executed. The Original model is
-    returned without any of the database modifications and is written directly
-    into the collection bypassing MongoEngine
-
-    This is not to be utilized for models that have DBRef objects
-
-    Args:
-        obj: The Brewtils model to updated
-
-    Returns:
-        The provided Brewtils model
-
-    """
-
-    mongo_obj: MongoModel = from_brewtils(obj)
-
-    mongo_obj.clean_update()
-
-    if hasattr(mongo_obj, "_pre_save"):
-        mongo_obj._pre_save()
-
-    type(mongo_obj)._get_collection().bulk_write(
-        [ReplaceOne({"_id": mongo_obj.id}, mongo_obj.to_mongo().to_dict(), upsert=True)]
-    )
-
-    if hasattr(mongo_obj, "_post_save"):
-        mongo_obj._post_save()
-
-    return obj
+        return obj
+    except DuplicateKeyError as ex:
+        raise NotUniqueException from ex
 
 
 def create(obj: ModelItem) -> ModelItem:
     """Save a new item to the database
 
-    If the Mongo model corresponding to the Brewtils model has a "deep_save" method
-    then that will be called. Otherwise the normal "save" will be used.
-
     Args:
         obj: The Brewtils model to save
 
@@ -678,78 +723,62 @@ def create(obj: ModelItem) -> ModelItem:
 
     """
 
-    mongo_obj: MongoModel = from_brewtils(obj)
+    schema = get_collection_schema(obj)
 
     try:
-        if hasattr(mongo_obj, "deep_save"):
-            mongo_obj.deep_save()
-        else:
-            mongo_obj.save(force_insert=True)
-    except NotUniqueError as ex:
+        result = get_db()[schema.collection].insert_one(from_brewtils(obj, schema))
+
+        obj.id = str(result.inserted_id)
+
+        return obj
+
+    except DuplicateKeyError as ex:
         raise NotUniqueException from ex
 
-    return to_brewtils(mongo_obj)
+
+def _modify_updates(**kwargs):
+    return {
+        "$set": from_brewtils(kwargs.get("$set", {})),
+        "$push": from_brewtils(kwargs.get("$push", {})),
+        "$inc": from_brewtils(kwargs.get("$inc", {})),
+        "$pull": from_brewtils(kwargs.get("$pull", {})),
+    }
 
 
-def update(obj: ModelItem) -> ModelItem:
-    """Save changes to an item to the database
-
-    This is almost identical to the "create" function but it also calls an additional
-    clean method (clean_update) to ensure that the update is valid.
+async def async_modify(obj: ModelItem, query=None, **kwargs) -> ModelItem:
+    """Modify an item in the database
 
     Args:
-        obj: The Brewtils model to save
+        obj: The Brewtils model to modify
+        query: query argument, passed to Model.modify
+        kwargs: Modification parameters
 
     Returns:
-        The saved Brewtils model
+        The modified Brewtils model
 
     """
 
-    mongo_obj = from_brewtils(obj)
+    schema = get_collection_schema(obj)
 
-    mongo_obj.clean_update()
+    # If any values are brewtils models those need to be converted
+    updates = _modify_updates(**kwargs)
 
-    if hasattr(mongo_obj, "deep_save"):
-        mongo_obj.deep_save()
+    if query is None:
+        source_dict = from_brewtils(obj, schema)
+        updated_model = await async_update_one(
+            collection=schema.collection,
+            raw_query={"_id": source_dict["_id"]},
+            update=updates,
+        )
     else:
-        mongo_obj.save()
+        filter = kwargs_raw_query(**query)
+        updated_model = await async_update_one(
+            collection=schema.collection,
+            raw_query=filter,
+            update=updates,
+        )
 
-    return to_brewtils(mongo_obj)
-
-
-def bulk_update(objs: List[ModelItem]) -> None:
-    """List of objects to bulk update. These do not invoke custom functions
-        like save or update in mongoengine models
-
-    Args:
-        objs (list[ModelItem]): List of objects to bulk update
-    """
-    bulk_operations = {}
-
-    for obj in objs:
-        mongo_obj = from_brewtils(obj)
-        mongo_obj.clean_update()
-        mongo_class = type(mongo_obj)
-
-        if mongo_class not in bulk_operations:
-            bulk_operations[mongo_class] = []
-
-        if hasattr(mongo_obj, "id") and mongo_obj.id is not None:
-            bulk_operations[mongo_class].append(
-                UpdateOne(
-                    {"_id": mongo_obj.id}, {"$set": mongo_obj.to_mongo().to_dict()}
-                )
-            )
-        else:
-            bulk_operations[mongo_class].append(
-                InsertOne(mongo_obj.to_mongo().to_dict())
-            )
-
-    if bulk_operations:
-        for bulk_op in bulk_operations:
-            bulk_op._get_collection().bulk_write(
-                bulk_operations[bulk_op], ordered=False
-            )
+    return updated_model
 
 
 def modify(obj: ModelItem, query=None, **kwargs) -> ModelItem:
@@ -765,24 +794,31 @@ def modify(obj: ModelItem, query=None, **kwargs) -> ModelItem:
 
     """
 
-    mongo_obj = from_brewtils(obj)
+    schema = get_collection_schema(obj)
 
     # If any values are brewtils models those need to be converted
-    for key in kwargs:
-        if isinstance(kwargs[key], BaseModel):
-            kwargs[key] = from_brewtils(kwargs[key])
+    updates = _modify_updates(**kwargs)
 
-    # TODO: Convert this to RAW
-    mongo_obj.modify(query=query, **kwargs)
+    if query is None:
+        source_dict = from_brewtils(obj, schema)
+        updated_model = update_one(
+            collection=schema.collection,
+            raw_query={"_id": source_dict["_id"]},
+            update=updates,
+        )
+    else:
+        filter = kwargs_raw_query(**query)
+        updated_model = update_one(
+            collection=schema.collection,
+            raw_query=filter,
+            update=updates,
+        )
 
-    return to_brewtils(mongo_obj)
+    return updated_model
 
 
-def delete(obj: ModelItem, force_delete: bool = False) -> None:
+async def async_delete(obj: ModelItem) -> None:
     """Delete an item from the database
-
-    If the Mongo model corresponding to the Brewtils model has a "deep_delete" method
-    then that will be called. Otherwise the normal "delete" will be used.
 
     Args:
         obj: The Brewtils model to delete
@@ -791,13 +827,48 @@ def delete(obj: ModelItem, force_delete: bool = False) -> None:
         None
 
     """
-    mongo_obj = from_brewtils(obj)
-    if force_delete and hasattr(mongo_obj, "force_delete"):
-        mongo_obj.force_delete()
-    elif hasattr(mongo_obj, "deep_delete"):
-        mongo_obj.deep_delete()
-    else:
-        mongo_obj.delete()
+    schema = get_collection_schema(obj)
+
+    await async_get_db()[schema.collection].delete_one({"_id": ObjectId(obj.id)})
+
+
+def delete(obj: ModelItem) -> None:
+    """Delete an item from the database
+
+    Args:
+        obj: The Brewtils model to delete
+
+    Returns:
+        None
+
+    """
+    schema = get_collection_schema(obj)
+
+    get_db()[schema.collection].delete_one({"_id": ObjectId(obj.id)})
+
+
+async def async_delete_many(obj: ModelItem, **kwargs):
+    schema, filter, *_ = _query_variables(obj, **kwargs)
+    await async_get_db()[schema.collection].delete_many(filter)
+
+
+def delete_many(obj: ModelItem, **kwargs):
+    schema, filter, *_ = _query_variables(obj, **kwargs)
+    get_db()[schema.collection].delete_many(filter)
+
+
+async def async_reload(obj: ModelItem) -> ModelItem:
+    """Reload an item from the database
+
+    Args:
+        obj: The Brewtils model to reload
+
+    Returns:
+        The updated Brewtils model
+
+    """
+
+    return await async_query_unique(obj, raw_query={"_id": ObjectId(obj.id)})
 
 
 def reload(obj: ModelItem) -> ModelItem:
@@ -810,26 +881,169 @@ def reload(obj: ModelItem) -> ModelItem:
         The updated Brewtils model
 
     """
-    existing_obj = _model_map[type(obj)].objects.get(id=obj.id)
 
-    return to_brewtils(existing_obj)
+    return query_unique(obj, raw_query={"_id": ObjectId(obj.id)})
+
+
+async def async_distinct(brewtils_clazz: ModelItem, field: str) -> List:
+
+    schema = get_collection_schema(brewtils_clazz)
+
+    distinct = await async_get_db()[schema.collection].distinct(field)
+    return distinct
 
 
 def distinct(brewtils_clazz: ModelItem, field: str) -> List:
-    return _model_map[brewtils_clazz].objects.distinct(field)
+
+    schema = get_collection_schema(brewtils_clazz)
+
+    distinct = get_db()[schema.collection].distinct(field)
+    return distinct
+
+
+def _bulk_operations(objs: List[ModelItem]):
+    bulk_operations = {}
+
+    for obj in objs:
+        schema = get_collection_schema(obj)
+
+        mongo_obj = from_brewtils(obj, schema)
+
+        if schema.collection not in bulk_operations:
+            bulk_operations[schema.collection] = []
+
+        if "_id" in mongo_obj and mongo_obj["_id"] is not None:
+            bulk_operations[schema.collection].append(
+                UpdateOne({"_id": mongo_obj["_id"]}, {"$set": mongo_obj})
+            )
+        else:
+            bulk_operations[schema.collection].append(InsertOne(mongo_obj))
+
+    return bulk_operations
+
+
+async def async_bulk_update(objs: List[ModelItem]) -> None:
+    """List of objects to bulk update. These do not invoke custom functions
+        like save or update in mongoengine models
+
+    Args:
+        objs (list[ModelItem]): List of objects to bulk update
+    """
+    bulk_operations = _bulk_operations(objs)
+
+    if bulk_operations:
+        for bulk_op in bulk_operations:
+            await async_get_db()[bulk_op].bulk_write(
+                bulk_operations[bulk_op], ordered=False
+            )
+
+
+def bulk_update(objs: List[ModelItem]) -> None:
+    """List of objects to bulk update. These do not invoke custom functions
+        like save or update in mongoengine models
+
+    Args:
+        objs (list[ModelItem]): List of objects to bulk update
+    """
+    bulk_operations = _bulk_operations(objs)
+
+    if bulk_operations:
+        for bulk_op in bulk_operations:
+            get_db()[bulk_op].bulk_write(bulk_operations[bulk_op], ordered=False)
+
+
+async def async_gridfs_read(filter: dict, load_json=True):
+    fs = AsyncGridFSBucket(async_get_db())
+    file_doc = await anext(fs.fin(filter, limit=1), None)
+
+    if file_doc:
+        content = await file_doc.read()
+        if load_json:
+            return json.loads(content.decode("utf-8"))
+        return content
+
+    return None
+
+
+def gridfs_read(filter: dict, load_json=True):
+    fs = GridFSBucket(get_db())
+    file_doc = next(fs.find(filter, limit=1), None)
+
+    if file_doc:
+        content = file_doc.read()
+        if load_json:
+            return json.loads(content.decode("utf-8"))
+        return content
+
+    return None
+
+
+async def async_gridfs_exists(filter: dict) -> bool:
+    fs = AsyncGridFSBucket(async_get_db())
+    cursor = fs.find(filter, limit=1)
+
+    async for _ in cursor:
+        return True
+    return False
+
+
+def gridfs_exists(filter: dict) -> bool:
+    fs = GridFSBucket(get_db())
+    cursor = fs.find(filter, limit=1)
+
+    for _ in cursor:
+        return True
+    return False
+
+
+async def async_gridfs_create(model: dict, **kwargs) -> str:
+
+    file_id = await async_gridfs_put(
+        json.dumps(model).encode("utf-8"), encoding="utf-8", **kwargs
+    )
+
+    return file_id
 
 
 def gridfs_create(model: dict, **kwargs) -> str:
-    return gridfs_put(json.dumps(model), encoding="utf-8", **kwargs)
 
-
-def gridfs_put(obj, **kwargs):
-    db = get_db()
-    fs = gridfs.GridFS(db)
-
-    file_id = fs.put(obj, **kwargs)
+    file_id = gridfs_put(json.dumps(model).encode("utf-8"), **kwargs)
 
     return file_id
+
+
+async def async_gridfs_put(content, **kwargs) -> str:
+    fs = AsyncGridFSBucket(async_get_db())
+
+    file_id = await fs.upload_from_stream("", content)
+
+    if kwargs:
+        await async_gridfs_update_metadata({"_id": file_id}, kwargs)
+
+    return file_id
+
+
+def gridfs_put(content, **kwargs) -> str:
+    fs = GridFSBucket(get_db())
+
+    file_id = fs.upload_from_stream("", content)
+
+    if kwargs:
+        gridfs_update_metadata({"_id": file_id}, kwargs)
+
+    return file_id
+
+
+async def async_gridfs_update_metadata(filter: dict, metadata_updates: dict):
+
+    await async_get_db()["fs.files"].update_one(
+        filter,
+        {"$set": metadata_updates},
+    )
+    await async_get_db()["fs.chunks"].update_many(
+        filter,
+        {"$set": metadata_updates},
+    )
 
 
 def gridfs_update_metadata(filter: dict, metadata_updates: dict):
@@ -844,29 +1058,11 @@ def gridfs_update_metadata(filter: dict, metadata_updates: dict):
     )
 
 
+async def async_gridfs_delete(filter: dict):
+    await async_get_db()["fs.files"].delete_many(filter)
+    await async_get_db()["fs.chunks"].delete_many(filter)
+
+
 def gridfs_delete(filter: dict):
     get_db()["fs.files"].delete_many(filter)
     get_db()["fs.chunks"].delete_many(filter)
-
-
-def gridfs_read(filter: dict, load_json=True):
-    db = get_db()
-    fs = gridfs.GridFS(db)
-    file_doc = fs.find_one(filter)
-    if file_doc:
-        if load_json:
-            return json.loads(file_doc.read().decode("utf-8"))
-        return file_doc.read()
-
-    return None
-
-
-def gridfs_exists(filter: dict) -> bool:
-    db = get_db()
-    fs = gridfs.GridFS(db)
-    file_doc = fs.find_one(filter)
-
-    if file_doc:
-        return True
-
-    return False

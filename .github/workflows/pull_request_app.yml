@@ -321,7 +321,7 @@ jobs:
 
   Local-Plugin-Testing:
     runs-on: ${{ matrix.os }}
-    needs: PyTest
+    # needs: PyTest
 
     strategy:
       matrix:
@@ -396,7 +396,7 @@ jobs:
         run: sleep 60s
         shell: bash
 
-      - name: Grab logs from Beer-Garden
+      - name: Grab End logs from Beer-Garden
         run: BG='unstable' docker compose logs --tail 100 beer-garden
         working-directory: ./docker/docker-compose
 
@@ -427,9 +427,14 @@ jobs:
         run: python3 -m pytest local_plugins/
         working-directory: ./test/integration
 
-      - name: Grab logs from Beer-Garden
-        if: always()
-        run: BG='unstable' docker compose logs --tail 1000 beer-garden
+      - name: Grab End logs from Beer-Garden
+        if: failure()
+        run: BG='unstable' docker compose logs --tail 100 beer-garden
+        working-directory: ./docker/docker-compose
+
+      - name: Grab Start logs from Beer-Garden
+        if: failure()
+        run: BG='unstable' docker compose logs beer-garden 2>&1 | head -n 300
         working-directory: ./docker/docker-compose
 
       - name: Shutdown Docker Containers

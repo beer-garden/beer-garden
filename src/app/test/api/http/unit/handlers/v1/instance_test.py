@@ -4,14 +4,16 @@ import json
 from unittest.mock import Mock
 
 import pytest
+from brewtils.models import Garden, Instance
 from brewtils.models import Request as BrewtilsRequest
-from brewtils.models import Role, User
+from brewtils.models import Role, System, User
+from bson import ObjectId
 from tornado.httpclient import HTTPError, HTTPRequest
 
 import beer_garden.router
 from beer_garden.api.http.authentication import issue_token_pair
 from beer_garden.api.http.handlers.v1.instance import InstanceLogAPI
-from beer_garden.db.mongo.models import Garden, Instance, System
+from beer_garden.db.mongo.api import create, delete
 from beer_garden.role import create_role, delete_role
 from beer_garden.user import create_user, delete_user
 
@@ -26,24 +28,27 @@ def async_loop():
 
 @pytest.fixture(autouse=True)
 def garden(system):
-    garden = Garden(name="somegarden", connection_type="LOCAL", systems=[system]).save()
+    garden = create(Garden(name="somegarden", connection_type="LOCAL"))
 
     yield garden
-    garden.delete()
+    delete(garden)
 
 
 @pytest.fixture
 def system():
-    instance = Instance(name="instance")
-    system = System(
-        name="system",
-        version="1.0.0",
-        namespace="somegarden",
-        instances=[instance],
-    ).save()
+    instance = Instance(name="instance", id=str(ObjectId()))
+    system = create(
+        System(
+            name="system",
+            version="1.0.0",
+            namespace="somegarden",
+            garden_name="somegarden",
+            instances=[instance],
+        )
+    )
 
     yield system
-    system.delete()
+    delete(system)
 
 
 @pytest.fixture
