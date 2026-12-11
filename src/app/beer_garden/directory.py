@@ -1,0 +1,112 @@
+import logging
+import os
+import shutil
+from pathlib import Path
+
+from brewtils.errors import NotFoundError
+
+import beer_garden.config as config
+
+logger = logging.getLogger(__name__)
+
+
+def get_plugin_directory():
+    directory_files = []
+    directory = Path(config.get("plugin.local.directory"))
+
+    with os.scandir(directory) as entries:
+        for entry in entries:
+            stat_info = entry.stat()
+            directory_files.append(
+                {
+                    "name": entry.name,
+                    "isDir": entry.is_dir(),
+                    "size": stat_info.st_size if entry.is_file() else 0,
+                    "path": entry.path,
+                    "modified_timestamp": stat_info.st_mtime * 1000,  # put in ms
+                }
+            )
+
+    return {"dir": str(directory), "files": directory_files}
+
+
+def create_folder_file(isDir: bool, name: str, path: str, content: str):
+
+    target = Path(path) / name
+
+    if isDir:
+        target.mkdir(exist_ok=True)
+    else:
+        target.write_text(content)
+
+    return {
+        "name": target.name,
+        "isDir": target.is_dir(),
+        "size": target.stat().st_size,
+        "path": str(target),
+        "modified_timestamp": target.stat().st_mtime,
+    }
+
+
+def delete_folder_file(path: str):
+    """Delete a file or recursively delete a directory"""
+    target = Path(path)
+    if target.exists():
+        if target.is_file():
+            os.remove(target)
+            return {"name": str(target)}
+        if target.is_dir():
+            shutil.rmtree(target)
+            return {"name": str(target)}
+
+
+def duplicate_folder_file(path: str):
+    """Duplicate a file or folder giving it a unique name"""
+    src = Path(path)
+
+    if not src.exists():
+        raise NotFoundError(f"Unable to find file or folder named {src}")
+
+    dest = src
+    counter = 1
+
+    while dest.exists():
+        dest = src.with_name(f"{src.stem}_{counter}{src.suffix}")
+        counter += 1
+
+    if src.is_dir():
+        shutil.copytree(src, dest)
+    else:
+        shutil.copy2(src, dest)
+
+    return {
+        "name": dest.name,
+        "isDir": dest.is_dir(),
+        "size": dest.stat().st_size,
+        "path": str(dest),
+        "modified_timestamp": dest.stat().st_mtime,
+    }
+
+
+def get_folder_directory(path: str):
+    directory_files = []
+
+    target = Path(path)
+    if not target.exists():
+        plugin_dir = config.get("plugin.local.directory")
+        target = Path(os.path.join(plugin_dir, path))
+
+    with os.scandir(target) as entries:
+        for entry in entries:
+            stat_info = entry.stat()
+            directory_files.append(
+                {
+                    "name": entry.name,
+                    "isDir": entry.is_dir(),
+                    "size": stat_info.st_size if entry.is_file() else 0,
+                    "path": entry.path,
+                    "modified_timestamp": stat_info.st_mtime * 1000,  # put in ms
+                }
+            )
+
+    return {"dir": str(target), "files": directory_files}

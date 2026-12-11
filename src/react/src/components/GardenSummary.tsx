@@ -49,6 +49,7 @@ import {
 import AccessButton from "./AccessButton";
 import { ColumnField } from "./EnhancedTable/models/EnhancedTableModels";
 import GardenStatusHistoryDialog from "./GardenStatusHistoryDialog";
+import PluginFileManager from "./PluginFileManager";
 
 interface GardenConnection {
   garden: string;
@@ -77,6 +78,8 @@ function GardenSummary({
   const showSnackbar = useSnackbar();
   const tourUuid = selectedGarden?.id;
   const tourPrefix = "garden_summary";
+  const [pluginFileManagerVisible, setPluginFileManagerVisible] =
+    useState(false);
   const [statusHistoryVisible, setStatusHistoryVisible] = useState(false);
   const closeStatusHistoryDialog = () => setStatusHistoryVisible(false);
   const [downstreamConnectionType, setDownstreamConnectionType] =
@@ -692,6 +695,31 @@ function GardenSummary({
         </Box>
         {selectedGarden?.name && (
           <div>
+            {gardenRef.current &&
+              gardenRef.current.name === selectedGarden?.name && (
+                <>
+                  <PluginFileManager
+                    config={config}
+                    isVisible={pluginFileManagerVisible}
+                    onClose={() => {
+                      setPluginFileManagerVisible(false);
+                    }}
+                  />
+                  <AccessButton
+                    label="Manage Plugins"
+                    tooltip={`Manage Plugins for ${selectedGarden?.name}`}
+                    {...GenerateTourProps(syncGardenTourStep)}
+                    data-testid={"MANAGE_PLUGINS"}
+                    sx={{ mr: 1 }}
+                    onClick={() => setPluginFileManagerVisible(true)}
+                    config={config}
+                    permission="GARDEN_ADMIN"
+                    hasGardenName={selectedGarden?.name}
+                  >
+                    Manage Plugins
+                  </AccessButton>
+                </>
+              )}
             <AccessButton
               {...GenerateTourProps(rescanPluginTourStep)}
               label="Rescan Plugins"
