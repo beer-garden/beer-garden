@@ -359,3 +359,16 @@ export const FAIcon = ({
     </Box>
   );
 };
+
+export const GetBreadcrumbs = (dir: string) => {
+  const segments = dir.split("/");
+
+  return segments.map((name, index) => {
+    const fullPath = segments.slice(0, index + 1).join("/");
+
+    return {
+      name,
+      fullPath,
+    };
+  });
+};

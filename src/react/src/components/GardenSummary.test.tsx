@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, test, vi } from "vitest";
 
 import { Connection, Garden, Instance, System } from "../models/brewtils-types";
 import { TourStepProps } from "../models/models";
+import { ConfirmDialogProvider } from "../providers/ConfirmDialogProvider";
 import { SnackbarProvider } from "../providers/SnackbarProvider";
 import * as gardenService from "../services/garden_service";
 import * as queueService from "../services/queue_service";
@@ -79,14 +80,16 @@ describe("GardenSummary", () => {
 
     render(
       <SnackbarProvider>
-        <GardenSummary
-          gardenRef={{ current: refGarden }}
-          selectedGarden={refGarden}
-          config={{}}
-          tourStepsRef={mockTourSteps()}
-          selectedSystems={[]}
-          associatedRunners={{ current: [] }}
-        />
+        <ConfirmDialogProvider>
+          <GardenSummary
+            gardenRef={{ current: refGarden }}
+            selectedGarden={refGarden}
+            config={{}}
+            tourStepsRef={mockTourSteps()}
+            selectedSystems={[]}
+            associatedRunners={{ current: [] }}
+          />
+        </ConfirmDialogProvider>
       </SnackbarProvider>,
     );
 
@@ -106,14 +109,16 @@ describe("GardenSummary", () => {
 
     render(
       <SnackbarProvider>
-        <GardenSummary
-          gardenRef={{ current: refGarden }}
-          selectedGarden={mockGarden}
-          config={{}}
-          tourStepsRef={mockTourSteps()}
-          selectedSystems={[]}
-          associatedRunners={{ current: [] }}
-        />
+        <ConfirmDialogProvider>
+          <GardenSummary
+            gardenRef={{ current: refGarden }}
+            selectedGarden={mockGarden}
+            config={{}}
+            tourStepsRef={mockTourSteps()}
+            selectedSystems={[]}
+            associatedRunners={{ current: [] }}
+          />
+        </ConfirmDialogProvider>
       </SnackbarProvider>,
     );
 
@@ -131,14 +136,16 @@ describe("GardenSummary", () => {
 
     render(
       <SnackbarProvider>
-        <GardenSummary
-          gardenRef={{ current: refGarden }}
-          selectedGarden={mockGarden}
-          config={{}}
-          tourStepsRef={mockTourSteps()}
-          selectedSystems={[]}
-          associatedRunners={{ current: [] }}
-        />
+        <ConfirmDialogProvider>
+          <GardenSummary
+            gardenRef={{ current: refGarden }}
+            selectedGarden={mockGarden}
+            config={{}}
+            tourStepsRef={mockTourSteps()}
+            selectedSystems={[]}
+            associatedRunners={{ current: [] }}
+          />
+        </ConfirmDialogProvider>
       </SnackbarProvider>,
     );
 
@@ -159,14 +166,16 @@ describe("GardenSummary", () => {
 
     render(
       <SnackbarProvider>
-        <GardenSummary
-          gardenRef={{ current: refGarden }}
-          selectedGarden={mockGarden}
-          config={{}}
-          tourStepsRef={mockTourSteps()}
-          selectedSystems={[]}
-          associatedRunners={{ current: [] }}
-        />
+        <ConfirmDialogProvider>
+          <GardenSummary
+            gardenRef={{ current: refGarden }}
+            selectedGarden={mockGarden}
+            config={{}}
+            tourStepsRef={mockTourSteps()}
+            selectedSystems={[]}
+            associatedRunners={{ current: [] }}
+          />
+        </ConfirmDialogProvider>
       </SnackbarProvider>,
     );
 
@@ -210,14 +219,16 @@ describe("GardenSummary", () => {
 
     render(
       <SnackbarProvider>
-        <GardenSummary
-          gardenRef={{ current: refGarden }}
-          selectedGarden={mockGarden}
-          config={{}}
-          tourStepsRef={mockTourSteps()}
-          selectedSystems={[]}
-          associatedRunners={{ current: [] }}
-        />
+        <ConfirmDialogProvider>
+          <GardenSummary
+            gardenRef={{ current: refGarden }}
+            selectedGarden={mockGarden}
+            config={{}}
+            tourStepsRef={mockTourSteps()}
+            selectedSystems={[]}
+            associatedRunners={{ current: [] }}
+          />
+        </ConfirmDialogProvider>
       </SnackbarProvider>,
     );
 
@@ -240,14 +251,16 @@ describe("GardenSummary", () => {
 
     render(
       <SnackbarProvider>
-        <GardenSummary
-          gardenRef={{ current: refGarden }}
-          selectedGarden={mockGarden}
-          config={{}}
-          tourStepsRef={mockTourSteps()}
-          selectedSystems={[]}
-          associatedRunners={{ current: [] }}
-        />
+        <ConfirmDialogProvider>
+          <GardenSummary
+            gardenRef={{ current: refGarden }}
+            selectedGarden={mockGarden}
+            config={{}}
+            tourStepsRef={mockTourSteps()}
+            selectedSystems={[]}
+            associatedRunners={{ current: [] }}
+          />
+        </ConfirmDialogProvider>
       </SnackbarProvider>,
     );
 
@@ -270,14 +283,16 @@ describe("GardenSummary", () => {
 
     render(
       <SnackbarProvider>
-        <GardenSummary
-          gardenRef={{ current: refGarden }}
-          selectedGarden={mockGarden}
-          config={{}}
-          tourStepsRef={mockTourSteps()}
-          selectedSystems={[]}
-          associatedRunners={{ current: [] }}
-        />
+        <ConfirmDialogProvider>
+          <GardenSummary
+            gardenRef={{ current: refGarden }}
+            selectedGarden={mockGarden}
+            config={{}}
+            tourStepsRef={mockTourSteps()}
+            selectedSystems={[]}
+            associatedRunners={{ current: [] }}
+          />
+        </ConfirmDialogProvider>
       </SnackbarProvider>,
     );
 
@@ -300,14 +315,16 @@ describe("GardenSummary", () => {
 
     render(
       <SnackbarProvider>
-        <GardenSummary
-          gardenRef={{ current: refGarden }}
-          selectedGarden={mockGarden}
-          config={{}}
-          tourStepsRef={mockTourSteps()}
-          selectedSystems={[]}
-          associatedRunners={{ current: [] }}
-        />
+        <ConfirmDialogProvider>
+          <GardenSummary
+            gardenRef={{ current: refGarden }}
+            selectedGarden={mockGarden}
+            config={{}}
+            tourStepsRef={mockTourSteps()}
+            selectedSystems={[]}
+            associatedRunners={{ current: [] }}
+          />
+        </ConfirmDialogProvider>
       </SnackbarProvider>,
     );
 
@@ -330,14 +347,16 @@ describe("GardenSummary", () => {
 
     render(
       <SnackbarProvider>
-        <GardenSummary
-          gardenRef={{ current: refGarden }}
-          selectedGarden={mockGarden}
-          config={{}}
-          tourStepsRef={mockTourSteps()}
-          selectedSystems={[]}
-          associatedRunners={{ current: [] }}
-        />
+        <ConfirmDialogProvider>
+          <GardenSummary
+            gardenRef={{ current: refGarden }}
+            selectedGarden={mockGarden}
+            config={{}}
+            tourStepsRef={mockTourSteps()}
+            selectedSystems={[]}
+            associatedRunners={{ current: [] }}
+          />
+        </ConfirmDialogProvider>
       </SnackbarProvider>,
     );
 
@@ -360,14 +379,16 @@ describe("GardenSummary", () => {
 
     render(
       <SnackbarProvider>
-        <GardenSummary
-          gardenRef={{ current: refGarden }}
-          selectedGarden={mockGarden}
-          config={{}}
-          tourStepsRef={mockTourSteps()}
-          selectedSystems={[]}
-          associatedRunners={{ current: [] }}
-        />
+        <ConfirmDialogProvider>
+          <GardenSummary
+            gardenRef={{ current: refGarden }}
+            selectedGarden={mockGarden}
+            config={{}}
+            tourStepsRef={mockTourSteps()}
+            selectedSystems={[]}
+            associatedRunners={{ current: [] }}
+          />
+        </ConfirmDialogProvider>
       </SnackbarProvider>,
     );
 
@@ -392,14 +413,16 @@ describe("GardenSummary", () => {
 
     render(
       <SnackbarProvider>
-        <GardenSummary
-          gardenRef={{ current: refGarden }}
-          selectedGarden={mockGarden}
-          config={{}}
-          tourStepsRef={mockTourSteps()}
-          selectedSystems={[]}
-          associatedRunners={{ current: [] }}
-        />
+        <ConfirmDialogProvider>
+          <GardenSummary
+            gardenRef={{ current: refGarden }}
+            selectedGarden={mockGarden}
+            config={{}}
+            tourStepsRef={mockTourSteps()}
+            selectedSystems={[]}
+            associatedRunners={{ current: [] }}
+          />
+        </ConfirmDialogProvider>
       </SnackbarProvider>,
     );
 
@@ -422,14 +445,16 @@ describe("GardenSummary", () => {
 
     render(
       <SnackbarProvider>
-        <GardenSummary
-          gardenRef={{ current: refGarden }}
-          selectedGarden={refGarden}
-          config={{}}
-          tourStepsRef={mockTourSteps()}
-          selectedSystems={[]}
-          associatedRunners={{ current: [] }}
-        />
+        <ConfirmDialogProvider>
+          <GardenSummary
+            gardenRef={{ current: refGarden }}
+            selectedGarden={refGarden}
+            config={{}}
+            tourStepsRef={mockTourSteps()}
+            selectedSystems={[]}
+            associatedRunners={{ current: [] }}
+          />
+        </ConfirmDialogProvider>
       </SnackbarProvider>,
     );
 
@@ -460,14 +485,16 @@ describe("GardenSummary", () => {
 
     render(
       <SnackbarProvider>
-        <GardenSummary
-          gardenRef={{ current: refGarden }}
-          selectedGarden={refGarden}
-          config={{}}
-          tourStepsRef={mockTourSteps()}
-          selectedSystems={[]}
-          associatedRunners={{ current: [] }}
-        />
+        <ConfirmDialogProvider>
+          <GardenSummary
+            gardenRef={{ current: refGarden }}
+            selectedGarden={refGarden}
+            config={{}}
+            tourStepsRef={mockTourSteps()}
+            selectedSystems={[]}
+            associatedRunners={{ current: [] }}
+          />
+        </ConfirmDialogProvider>
       </SnackbarProvider>,
     );
 
@@ -497,14 +524,16 @@ describe("GardenSummary", () => {
 
     render(
       <SnackbarProvider>
-        <GardenSummary
-          gardenRef={{ current: refGarden }}
-          selectedGarden={refGarden}
-          config={{}}
-          tourStepsRef={mockTourSteps()}
-          selectedSystems={[]}
-          associatedRunners={{ current: [] }}
-        />
+        <ConfirmDialogProvider>
+          <GardenSummary
+            gardenRef={{ current: refGarden }}
+            selectedGarden={refGarden}
+            config={{}}
+            tourStepsRef={mockTourSteps()}
+            selectedSystems={[]}
+            associatedRunners={{ current: [] }}
+          />
+        </ConfirmDialogProvider>
       </SnackbarProvider>,
     );
 
@@ -534,14 +563,16 @@ describe("GardenSummary", () => {
 
     render(
       <SnackbarProvider>
-        <GardenSummary
-          gardenRef={{ current: refGarden }}
-          selectedGarden={refGarden}
-          config={{}}
-          tourStepsRef={mockTourSteps()}
-          selectedSystems={[]}
-          associatedRunners={{ current: [] }}
-        />
+        <ConfirmDialogProvider>
+          <GardenSummary
+            gardenRef={{ current: refGarden }}
+            selectedGarden={refGarden}
+            config={{}}
+            tourStepsRef={mockTourSteps()}
+            selectedSystems={[]}
+            associatedRunners={{ current: [] }}
+          />
+        </ConfirmDialogProvider>
       </SnackbarProvider>,
     );
 
@@ -590,14 +621,16 @@ describe("GardenSummary", () => {
 
     render(
       <SnackbarProvider>
-        <GardenSummary
-          gardenRef={{ current: refGarden }}
-          selectedGarden={mockGarden}
-          config={{}}
-          tourStepsRef={mockTourSteps()}
-          selectedSystems={mockGarden.systems}
-          associatedRunners={{ current: [] }}
-        />
+        <ConfirmDialogProvider>
+          <GardenSummary
+            gardenRef={{ current: refGarden }}
+            selectedGarden={mockGarden}
+            config={{}}
+            tourStepsRef={mockTourSteps()}
+            selectedSystems={mockGarden.systems}
+            associatedRunners={{ current: [] }}
+          />
+        </ConfirmDialogProvider>
       </SnackbarProvider>,
     );
 

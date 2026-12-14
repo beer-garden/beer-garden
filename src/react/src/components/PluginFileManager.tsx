@@ -29,11 +29,10 @@ import {
   GetFolder,
 } from "../services/folder_service";
 import { checkPermission } from "../services/permission_service";
-import { FAIcon } from "../services/util_service";
+import { FAIcon, GetBreadcrumbs } from "../services/util_service";
 import AccessButton from "./AccessButton";
 import EnhancedTable from "./EnhancedTable/components/EnhancedTable";
-import PluginFileManagerFile from "./PluginFileManagerFile";
-import PluginFileManagerFolder from "./PluginFileManagerFolder";
+import PluginFileManagerFolderFile from "./PluginFileManagerFolderFile";
 
 function PluginFileManager({
   config,
@@ -48,28 +47,16 @@ function PluginFileManager({
 }) {
   const showSnackbar = useSnackbar();
   const showConfirmDialog = useConfirmDialog();
+  const isDir = useRef<boolean>(false);
+  const isEdit = useRef<boolean>(false);
   const [folder, setFolder] = useState<string>("");
   const [files, setFiles] = useState<Array<FolderFile>>([]);
   const [loading, setLoading] = useState(false);
 
-  const [fileDialogVisible, setFileDialogVisible] = useState<boolean>(false);
-  const [folderDialogVisible, setFolderDialogVisible] =
+  const [folderFileDialogVisible, setFolderFileDialogVisible] =
     useState<boolean>(false);
 
   const path = useRef<string | undefined>(folderPath);
-
-  const getBreadcrumbs = (dir: string) => {
-    const segments = dir.split("/");
-
-    return segments.map((name, index) => {
-      const fullPath = segments.slice(0, index + 1).join("/");
-
-      return {
-        name,
-        fullPath,
-      };
-    });
-  };
 
   const loadFolder = useCallback(() => {
     setLoading(true);
@@ -97,11 +84,15 @@ function PluginFileManager({
   }, [isVisible]);
 
   function handleCreateFile() {
-    setFileDialogVisible(true);
+    isDir.current = false;
+    isEdit.current = false;
+    setFolderFileDialogVisible(true);
   }
 
   function handleCreateFolder() {
-    setFolderDialogVisible(true);
+    isDir.current = true;
+    isEdit.current = false;
+    setFolderFileDialogVisible(true);
   }
 
   function PluginFileManagerTable() {
@@ -302,7 +293,7 @@ function PluginFileManager({
         <DialogContent dividers>
           <Stack direction="row">
             <Breadcrumbs sx={{ pb: 1, width: "fit-content" }}>
-              {getBreadcrumbs(folder).map((segment) => (
+              {GetBreadcrumbs(folder).map((segment) => (
                 <Link
                   component="button"
                   onClick={() => {
@@ -333,16 +324,13 @@ function PluginFileManager({
         </DialogContent>
       </Dialog>
 
-      <PluginFileManagerFile
+      <PluginFileManagerFolderFile
+        isEdit={isEdit.current}
+        isDir={isDir.current}
         folderPath={folder}
-        isVisible={fileDialogVisible}
-        onClose={() => setFileDialogVisible(false)}
-      />
-
-      <PluginFileManagerFolder
-        folderPath={folder}
-        isVisible={folderDialogVisible}
-        onClose={() => setFolderDialogVisible(false)}
+        isVisible={folderFileDialogVisible}
+        onClose={() => setFolderFileDialogVisible(false)}
+        onUpdate={() => loadFolder()}
       />
     </>
   );
