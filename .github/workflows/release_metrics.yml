@@ -21,4 +21,4 @@ jobs:
           password: ${{ secrets.DOCKERHUB_PASSWORD }}
 
       - name: Build and Publish Images
-        run: make deps publish-docker VERSION=${GITHUB_REF#refs/tags/}
+        run: make deps publish-docker
