@@ -736,7 +736,12 @@ def create(obj: ModelItem) -> ModelItem:
         raise NotUniqueException from ex
 
 
-def _modify_updates(**kwargs):
+def _modify_updates(obj, **kwargs):
+    if len(kwargs) == 0:
+        set_values = from_brewtils(obj)
+        del set_values["_id"]
+        return {"$set": set_values}
+
     return {
         "$set": from_brewtils(kwargs.get("$set", {})),
         "$push": from_brewtils(kwargs.get("$push", {})),
@@ -761,7 +766,7 @@ async def async_modify(obj: ModelItem, query=None, **kwargs) -> ModelItem:
     schema = get_collection_schema(obj)
 
     # If any values are brewtils models those need to be converted
-    updates = _modify_updates(**kwargs)
+    updates = _modify_updates(obj, **kwargs)
 
     if query is None:
         source_dict = from_brewtils(obj, schema)
@@ -797,7 +802,7 @@ def modify(obj: ModelItem, query=None, **kwargs) -> ModelItem:
     schema = get_collection_schema(obj)
 
     # If any values are brewtils models those need to be converted
-    updates = _modify_updates(**kwargs)
+    updates = _modify_updates(obj, **kwargs)
 
     if query is None:
         source_dict = from_brewtils(obj, schema)

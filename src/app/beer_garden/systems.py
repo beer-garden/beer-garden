@@ -397,16 +397,13 @@ def update_system(
         The updated System
 
     """
-    updates = {"$push": {}, "$set": {}}
     system = system or db.query_unique(System, id=system_id)
 
     if commands is not None:
         for command in commands:
             clean_command(command)
 
-        mongo_commands = [db.from_brewtils(command) for command in commands]
-
-        updates["$set"]["commands"] = mongo_commands
+        system.commands = commands
 
     if new_commands is not None:
         for command in new_commands:
@@ -422,38 +419,35 @@ def update_system(
                 f"System {system} already exists with different commands"
             )
 
-        updates["$set"]["commands"] = [
-            db.from_brewtils(command) for command in new_commands
-        ]
+        system.commands = new_commands
 
     # If we set an attribute to None mongoengine marks that attribute for deletion
     # That's why we explicitly test each of these
     if description is not None:
-        updates["$set"]["description"] = description
+        system.description = description
 
     if display_name is not None:
-        updates["$set"]["display_name"] = display_name
+        system.display_name
 
     if icon_name is not None:
-        updates["$set"]["icon_name"] = icon_name
+        system.icon_name = icon_name
 
     if template is not None:
-        updates["$set"]["template"] = template
+        system.template = template
 
     if groups is not None:
-        updates["$set"]["groups"] = groups
+        system.groups = groups
 
     if requires is not None:
-        updates["$set"]["requires"] = requires
+        system.requires = requires
 
     if requires_timeout is not None:
-        updates["$set"]["requires_timeout"] = requires_timeout
+        system.requires_timeout = requires_timeout
 
     if metadata:
         metadata_update = copy.deepcopy(system.metadata)
         metadata_update.update(metadata)
-
-        updates["$set"]["metadata"] = metadata_update
+        system.metadata = metadata_update
 
     if instances is not None:
         if -1 < system.max_instances < len(instances):
@@ -462,18 +456,15 @@ def update_system(
                 f"the system instance limit of {system.max_instances}"
             )
 
-        new_instances = []
         for instance in instances:
-            db_instance = db.from_brewtils(clean_instance(instance))
-
-            if db_instance is None:
+            if instance is None:
                 raise ModelValidationError(
                     f"Unable to add Instance "
                     f"{SchemaParser.serialize_instance(instance, to_string=False)} "
                     f"to System {system}: Parses all instances as None"
                 )
-            new_instances.append(db_instance)
-        updates["$set"]["instances"] = new_instances
+            clean_instance(instance)
+        system.instances = instances
 
     if add_instances:
         if -1 < system.max_instances < len(system.instances) + len(add_instances):
@@ -485,29 +476,25 @@ def update_system(
         instance_names = system.instance_names
 
         for instance in add_instances:
+            if instance is None:
+                raise ModelValidationError(
+                    f"Unable to add Instance "
+                    f"{SchemaParser.serialize_instance(instance, to_string=False)} "
+                    f"to System {system}: Parses add instance as None"
+                )
+
+            clean_instance(instance)
             if instance.name in instance_names:
                 raise ModelValidationError(
                     f"Unable to add Instance {instance} to System {system}: Duplicate "
                     "instance names"
                 )
 
-            if "instances" not in updates["$push"]:
-                updates["$push"]["instances"] = {"$each": []}
+            system.instances.append(instance)
 
-            instance = clean_instance(instance)
-            db_instance = db.from_brewtils(instance)
+    system = db.modify(system)
 
-            if db_instance is None:
-                raise ModelValidationError(
-                    f"Unable to add Instance "
-                    f"{SchemaParser.serialize_instance(instance, to_string=False)} "
-                    f"to System {system}: Parses add instance as None"
-                )
-            updates["$push"]["instances"]["$each"].append(db_instance)
-
-    system = db.modify(system, **updates)
-
-    if "commands" in updates["$set"] or "instances" in updates["$push"]:
+    if commands or add_instances:
         update_system_topics(system)
 
     # Also need to let the routing module know
@@ -840,12 +827,16 @@ def check_dead_runners() -> None:
                 raw_query={"metadata.runner_id": runner.id, "status": {"$ne": "ERROR"}},
             )
             if system:
+                for instance in system.instances:
+                    if instance.metadata.get("runner_id", None) == runner.id:
+                        instance.status = "ERROR"
+                        instance.status_info.set_status_heartbeat(
+                            instance.status,
+                            max_history=config.get("plugin.status_history"),
+                        )
+
                 system = db.modify(
                     system,
-                    query={"instances__metadata__runner_id": runner.id},
-                    **{
-                        "$set": {"instances.$.status": "ERROR"},
-                    },
                 )
                 publish(
                     Event(
