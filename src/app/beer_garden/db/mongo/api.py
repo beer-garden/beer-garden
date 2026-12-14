@@ -168,37 +168,11 @@ def update_key_value(key: str, value, suffix: str = None):
     if suffix:
         key = key.removesuffix(suffix)
 
-    is_id = False
     if key == "id":
         key = "_id"
-        is_id = True
-
-    elif key.endswith(".id"):
-        key = f"{key.removesuffix('.id')}._id"
-        is_id = True
 
     if isinstance(value, BaseModel):
         value = SchemaParser.serialize(value, to_string=False)
-
-    if isinstance(value, dict) or isinstance(value, BaseModel):
-
-        if hasattr(value, "id"):
-            if not is_id:
-                key = f"{key}._id"
-
-        elif hasattr(value, "_id"):
-            if not is_id:
-                key = f"{key}._id"
-
-    elif isinstance(value, list):
-        if len(value) > 0 and (isinstance(value[0], dict)):
-            if hasattr(value[0], "id"):
-                if not is_id:
-                    key = f"{key}._id"
-
-            elif hasattr(value[0], "_id"):
-                if not is_id:
-                    key = f"{key}._id"
 
     value = update_value(key, value)
 
@@ -207,7 +181,7 @@ def update_key_value(key: str, value, suffix: str = None):
 
 def update_value(key: str, value):
 
-    if key == "_id" or key.endswith("__id") or key.endswith("._id"):
+    if key == "_id" or key.endswith("._id"):
         if isinstance(value, list):
             updated_values = []
             for key_value in value:
@@ -220,9 +194,7 @@ def update_value(key: str, value):
                 return value
         if isinstance(value, ObjectId):
             return value
-        if isinstance(value, dict) or isinstance(value, BaseModel):
-            if hasattr(value, "id"):
-                return update_value(key, value.id)
+        if isinstance(value, dict):
             if hasattr(value, "_id"):
                 return update_value(key, value._id)
 
@@ -240,127 +212,13 @@ def kwargs_raw_query(**kwargs):
     query = kwargs.pop("raw_query", None)
 
     for key in kwargs:
-        raw_field = key.replace("__", ".")
 
-        if raw_field.endswith(".match"):
-            if isinstance(kwargs[key], dict) or isinstance(kwargs[key], BaseModel):
-                match_query = kwargs_raw_query(**kwargs[key])
-                raw_field, raw_value = update_key_value(
-                    raw_field, match_query, ".match"
-                )
-                query = combine_raw_query(
-                    query,
-                    {raw_field: {"$elemMatch": raw_value}},
-                )
-            else:
-                raw_field, raw_value = update_key_value(raw_field, kwargs[key])
-                query = combine_raw_query(
-                    query,
-                    {raw_field: raw_value},
-                )
-        elif raw_field.endswith(".nin"):
-            raw_field, raw_value = update_key_value(raw_field, kwargs[key], ".nin")
+        raw_field, raw_value = update_key_value(key, kwargs[key])
 
-            query = combine_raw_query(
-                query,
-                {raw_field: {"$not": {"$in": raw_value}}},
-            )
-        elif raw_field.endswith(".in"):
-            raw_field, raw_value = update_key_value(raw_field, kwargs[key], ".in")
-
-            query = combine_raw_query(
-                query,
-                {raw_field: {"$in": raw_value}},
-            )
-        elif raw_field.endswith(".not.contains"):
-
-            raw_field, raw_value = update_key_value(
-                raw_field, kwargs[key], ".not.contains"
-            )
-
-            query = combine_raw_query(
-                query,
-                {raw_field: {"$not": {"$in": raw_value}}},
-            )
-        elif raw_field.endswith(".contains"):
-            raw_field, raw_value = update_key_value(raw_field, kwargs[key], ".contains")
-
-            query = combine_raw_query(
-                query,
-                {raw_field: {"$in": raw_value}},
-            )
-
-        elif raw_field.endswith(".gt"):
-            raw_field, raw_value = update_key_value(raw_field, kwargs[key], ".gt")
-            query = combine_raw_query(
-                query,
-                {raw_field: {"$gt": raw_value}},
-            )
-        elif raw_field.endswith(".gte"):
-            raw_field, raw_value = update_key_value(raw_field, kwargs[key], ".gte")
-            query = combine_raw_query(
-                query,
-                {raw_field: {"$gte": raw_value}},
-            )
-        elif raw_field.endswith(".lt"):
-            raw_field, raw_value = update_key_value(raw_field, kwargs[key], ".lt")
-            query = combine_raw_query(
-                query,
-                {raw_field: {"$lt": raw_value}},
-            )
-        elif raw_field.endswith(".lte"):
-            raw_field, raw_value = update_key_value(raw_field, kwargs[key], ".lte")
-            query = combine_raw_query(
-                query,
-                {raw_field: {"$lte": raw_value}},
-            )
-        elif raw_field.endswith(".exact"):
-            raw_field, raw_value = update_key_value(raw_field, kwargs[key], ".exact")
-            query = combine_raw_query(
-                query,
-                {raw_field: raw_value},
-            )
-        elif raw_field.endswith(".not.startswith"):
-            raw_field, raw_value = update_key_value(
-                raw_field, kwargs[key], ".not.startswith"
-            )
-            query = combine_raw_query(
-                query,
-                {
-                    raw_field.removesuffix(".exact"): {
-                        "$not": {"$regex": f"^{raw_value}"}
-                    }
-                },
-            )
-        elif raw_field.endswith(".startswith"):
-            raw_field, raw_value = update_key_value(
-                raw_field, kwargs[key], ".startswith"
-            )
-            query = combine_raw_query(
-                query,
-                {raw_field: {"$regex": f"^{raw_value}"}},
-            )
-
-        elif raw_field.endswith(".ne"):
-            raw_field, raw_value = update_key_value(raw_field, kwargs[key], ".ne")
-
-            query = combine_raw_query(
-                query,
-                {raw_field: {"$ne": raw_value}},
-            )
-        elif isinstance(raw_field, dict) or isinstance(raw_field, BaseModel):
-            raw_field, raw_value = update_key_value(raw_field, kwargs[key])
-            query = combine_raw_query(
-                query,
-                {raw_field: {"$elemMatch": raw_value}},
-            )
-        else:
-            raw_field, raw_value = update_key_value(raw_field, kwargs[key])
-
-            query = combine_raw_query(
-                query,
-                {raw_field: raw_value},
-            )
+        query = combine_raw_query(
+            query,
+            {raw_field: raw_value},
+        )
 
     return query
 
@@ -736,12 +594,7 @@ def create(obj: ModelItem) -> ModelItem:
         raise NotUniqueException from ex
 
 
-def _modify_updates(obj, **kwargs):
-    if len(kwargs) == 0:
-        set_values = from_brewtils(obj)
-        del set_values["_id"]
-        return {"$set": set_values}
-
+def _modify_updates(**kwargs):
     return {
         "$set": from_brewtils(kwargs.get("$set", {})),
         "$push": from_brewtils(kwargs.get("$push", {})),
@@ -750,7 +603,9 @@ def _modify_updates(obj, **kwargs):
     }
 
 
-async def async_modify(obj: ModelItem, query=None, **kwargs) -> ModelItem:
+async def async_modify(
+    obj: ModelItem, query=None, reload_model=True, **kwargs
+) -> ModelItem:
     """Modify an item in the database
 
     Args:
@@ -766,7 +621,7 @@ async def async_modify(obj: ModelItem, query=None, **kwargs) -> ModelItem:
     schema = get_collection_schema(obj)
 
     # If any values are brewtils models those need to be converted
-    updates = _modify_updates(obj, **kwargs)
+    updates = _modify_updates(**kwargs)
 
     if query is None:
         source_dict = from_brewtils(obj, schema)
@@ -774,6 +629,7 @@ async def async_modify(obj: ModelItem, query=None, **kwargs) -> ModelItem:
             collection=schema.collection,
             raw_query={"_id": source_dict["_id"]},
             update=updates,
+            reload_model=reload_model,
         )
     else:
         filter = kwargs_raw_query(**query)
@@ -781,12 +637,13 @@ async def async_modify(obj: ModelItem, query=None, **kwargs) -> ModelItem:
             collection=schema.collection,
             raw_query=filter,
             update=updates,
+            reload_model=reload_model,
         )
 
     return updated_model
 
 
-def modify(obj: ModelItem, query=None, **kwargs) -> ModelItem:
+def modify(obj: ModelItem, query=None, reload_model=True, **kwargs) -> ModelItem:
     """Modify an item in the database
 
     Args:
@@ -802,7 +659,7 @@ def modify(obj: ModelItem, query=None, **kwargs) -> ModelItem:
     schema = get_collection_schema(obj)
 
     # If any values are brewtils models those need to be converted
-    updates = _modify_updates(obj, **kwargs)
+    updates = _modify_updates(**kwargs)
 
     if query is None:
         source_dict = from_brewtils(obj, schema)
@@ -810,6 +667,7 @@ def modify(obj: ModelItem, query=None, **kwargs) -> ModelItem:
             collection=schema.collection,
             raw_query={"_id": source_dict["_id"]},
             update=updates,
+            reload_model=reload_model,
         )
     else:
         filter = kwargs_raw_query(**query)
@@ -817,6 +675,7 @@ def modify(obj: ModelItem, query=None, **kwargs) -> ModelItem:
             collection=schema.collection,
             raw_query=filter,
             update=updates,
+            reload_model=reload_model,
         )
 
     return updated_model

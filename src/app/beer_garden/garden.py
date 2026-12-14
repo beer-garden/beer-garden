@@ -94,11 +94,17 @@ def get_children_garden(garden: Garden, **kwargs) -> Garden:
             if required_field not in kwargs["include_fields"]:
                 kwargs["include_fields"].append(required_field)
 
-    kwargs["filter_params"] = {}
+    kwargs["raw_query"] = None
 
     if garden.connection_type == "LOCAL":
-        kwargs["filter_params"]["connection_type__ne"] = "LOCAL"
-        kwargs["filter_params"]["has_parent"] = False
+        kwargs["raw_query"] = db.combine_raw_query(
+            kwargs["raw_query"],
+            {"connection_type": {"$ne": "LOCAL"}},
+        )
+        kwargs["raw_query"] = db.combine_raw_query(
+            kwargs["raw_query"],
+            {"has_parent": False},
+        )
 
         garden.children = db.query(Garden, **kwargs)
         if garden.children:
@@ -107,7 +113,10 @@ def get_children_garden(garden: Garden, **kwargs) -> Garden:
                 child.parent = garden.name
 
     else:
-        kwargs["filter_params"]["parent"] = garden.name
+        kwargs["raw_query"] = db.combine_raw_query(
+            kwargs["raw_query"],
+            {"parent": garden.name},
+        )
         garden.children = db.query(Garden, **kwargs)
 
     if garden.children:
@@ -215,11 +224,18 @@ def get_gardens(include_local: bool = True, **kwargs) -> List[Garden]:
     if include_local:
         gardens = [local_garden(**kwargs)]
 
-    if "filter_params" not in kwargs:
-        kwargs["filter_params"] = {}
+    if "raw_query" not in kwargs:
+        kwargs["raw_query"] = None
 
-    kwargs["filter_params"]["connection_type__ne"] = "LOCAL"
-    kwargs["filter_params"]["has_parent"] = False
+    kwargs["raw_query"] = db.combine_raw_query(
+        kwargs["raw_query"],
+        {"connection_type": {"$ne": "LOCAL"}},
+    )
+
+    kwargs["raw_query"] = db.combine_raw_query(
+        kwargs["raw_query"],
+        {"has_parent": False},
+    )
 
     gardens += db.query(Garden, **kwargs)
 
@@ -235,9 +251,9 @@ def enrich_garden_systems(garden: Garden, **kwargs) -> Garden:
     get_system_kwargs = {}
 
     if garden.name == config.get("garden.name"):
-        get_system_kwargs["filter_params"] = {"local": True}
+        get_system_kwargs["raw_query"] = {"local": True}
     else:
-        get_system_kwargs["filter_params"] = {"garden_name": garden.name}
+        get_system_kwargs["raw_query"] = {"garden_name": garden.name}
 
     # Pass system filters to Systems query
     if kwargs:
@@ -284,9 +300,9 @@ def local_garden(all_systems: bool = False, **kwargs) -> Garden:
 
     get_system_kwargs = {}
 
-    get_system_kwargs["filter_params"] = {}
+    get_system_kwargs["raw_query"] = None
     if not all_systems:
-        get_system_kwargs["filter_params"]["local"] = True
+        get_system_kwargs["raw_query"] = {"local": True}
 
     # Pass system filters to Systems query
     if kwargs:
@@ -468,7 +484,7 @@ def update_garden_status(garden_name: str, new_status: str) -> Garden:
 
 def remove_remote_systems(garden: Garden):
     for system in get_systems(
-        filter_params={"garden_name": garden.name}, include_fields=["id", "namespace"]
+        raw_query={"garden_name": garden.name}, include_fields=["id", "namespace"]
     ):
         remove_system(system.id)
 
@@ -618,7 +634,7 @@ def update_associated_systems(garden: Garden):
     # namespaces, names and versions
     child_systems_already_known = {}
     for existing_system in get_systems(
-        filter_params={"garden_name": garden.name},
+        raw_query={"garden_name": garden.name},
         include_fields=[
             "namespace",
             "name",
@@ -632,7 +648,7 @@ def update_associated_systems(garden: Garden):
     local_systems = [
         _get_system_triple(system)
         for system in get_systems(
-            filter_params={"local": True},
+            raw_query={"local": True},
             include_fields=["namespace", "name", "version"],
         )
     ]
@@ -706,7 +722,7 @@ def update_associated_systems(garden: Garden):
         remove_system(system_id=bad_system_id)
 
     garden.systems = get_systems(
-        filter_params={"garden_name": garden.name},
+        raw_query={"garden_name": garden.name},
     )
 
     return garden
@@ -1230,7 +1246,7 @@ def handle_event(event):
         if "entry_point_type" in event.metadata:
             children = db.query(
                 Garden,
-                filter_params={"connection_type__ne": "LOCAL", "has_parent": False},
+                raw_query={"connection_type": {"$ne": "LOCAL"}, "has_parent": False},
                 include_fields=["receiving_connections", "name"],
             )
 

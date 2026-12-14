@@ -492,7 +492,7 @@ def update_system(
 
             system.instances.append(instance)
 
-    system = db.modify(system)
+    system = db.update(system)
 
     if commands or add_instances:
         update_system_topics(system)
@@ -835,7 +835,7 @@ def check_dead_runners() -> None:
                             max_history=config.get("plugin.status_history"),
                         )
 
-                system = db.modify(
+                system = db.update(
                     system,
                 )
                 publish(

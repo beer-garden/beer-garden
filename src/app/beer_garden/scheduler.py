@@ -226,7 +226,7 @@ class MixedScheduler(object):
 
         self._sync_scheduler.start()
         self.running = True
-        file_jobs = get_jobs(filter_params={"trigger_type": "file"})
+        file_jobs = get_jobs(raw_query={"trigger_type": "file"})
         for job in file_jobs:
             observer_threads[job.id] = Monitor(job.id, job.trigger)
 
@@ -645,8 +645,8 @@ def get_job(job_id: str) -> Job:
     return db.query_unique(Job, id=job_id)
 
 
-def get_jobs(filter_params: Optional[Dict] = None, **kwargs) -> List[Job]:
-    return db.query(Job, filter_params=filter_params, **kwargs)
+def get_jobs(raw_query: Optional[Dict] = None, **kwargs) -> List[Job]:
+    return db.query(Job, raw_query=raw_query, **kwargs)
 
 
 def clean_job(job: Job) -> Job:

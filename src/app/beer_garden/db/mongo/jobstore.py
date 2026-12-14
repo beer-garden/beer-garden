@@ -116,13 +116,13 @@ class MongoJobStore(BaseJobStore):
 
     def get_due_jobs(self, now):
         """Find due jobs and convert them to apscheduler jobs."""
-        return self._get_jobs({"next_run_time__lte": now})
+        return self._get_jobs({"next_run_time": {"$lte": now}})
 
     def get_next_run_time(self):
         """Get the next run time as a localized datetime."""
         jobs = query(
             Job,
-            filter_params={"next_run_time__ne": None},
+            raw_query={"next_run_time": {"$ne": None}},
             include_fields=["next_run_time"],
             order_by="next_run_time",
         )
@@ -168,7 +168,7 @@ class MongoJobStore(BaseJobStore):
         jobs = []
         failed_jobs = []
 
-        for job in query(Job, filter_params=conditions, order_by="next_run_time"):
+        for job in query(Job, raw_query=conditions, order_by="next_run_time"):
             try:
                 jobs.append(construct_job(job, self._scheduler, self._alias))
             except Exception as ex:

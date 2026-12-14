@@ -82,14 +82,18 @@ def initialize(
         instance.status, max_history=config.get("plugin.status_history")
     )
 
-    instance.metadata["runner_id"] = runner_id
+    if instance.metadata is None:
+        instance.metadata = {}
+    instance.metadata |= {"runner_id": runner_id}
     instance.queue_info = queue_spec.get("queue_info", {})
     instance.queue_type = queue_spec["queue_type"]
-    system.instances = [
-        instance if x.id == instance.id else x for x in system.instances
-    ]
 
-    system = db.modify(system)
+    db.modify(
+        System,
+        query={"instances.id": instance_id},
+        reload_model=False,
+        **{"$set": {"instances.$": instance}},
+    )
 
     if runner_id:
         lpm.map_runner_to_instance(runner_id, instance.id)
@@ -258,11 +262,12 @@ def update(
         metadata_update = dict(instance.metadata)
         metadata_update.update(metadata)
 
-    system.instances = [
-        instance if x.id == instance.id else x for x in system.instances
-    ]
-
-    system = db.modify(system)
+    system = db.modify(
+        System,
+        query={"instances.id": instance_id},
+        reload_model=True,
+        **{"$set": {"instances.$": instance}},
+    )
 
     if new_status and system.local:
         publish_status_update(system, instance)
@@ -456,11 +461,12 @@ async def update_async(
         for k, v in metadata.items():
             instance.metadata[k] = v
 
-    system.instances = [
-        instance if x.id == instance.id else x for x in system.instances
-    ]
-
-    system = await db.async_modify(system)
+    system = await db.async_modify(
+        System,
+        query={"instances.id": instance_id},
+        reload_model=True,
+        **{"$set": {"instances.$": instance}},
+    )
 
     if status_change and system.local:
         if system:

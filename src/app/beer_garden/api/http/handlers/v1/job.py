@@ -6,6 +6,7 @@ from brewtils.schemas import JobExportInputSchema, JobSchema
 
 from beer_garden.api.http.exceptions import BadRequest
 from beer_garden.api.http.handlers import AuthorizationHandler
+from beer_garden.db.api import combine_raw_query
 from beer_garden.scheduler import create_jobs
 
 
@@ -227,12 +228,16 @@ class JobListAPI(AuthorizationHandler):
             if key in JobSchema.get_attribute_names():
                 filter_params[key] = self.get_query_argument(key)
 
+        raw_query = combine_raw_query(
+            permitted_objects_raw_query,
+            filter_params,
+        )
+
         response = await self.process_operation(
             Operation(
                 operation_type="JOB_READ_ALL",
                 kwargs={
-                    "raw_query": permitted_objects_raw_query,
-                    "filter_params": filter_params,
+                    "raw_query": raw_query,
                 },
             ),
             filter_results=False,

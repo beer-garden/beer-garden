@@ -37,7 +37,7 @@ def get_minimum_gardens():
     for garden in gardens:
         if garden.connection_type == "LOCAL":
             garden.systems = get_systems(
-                filter_params={"local": True}, exclude_fields=["instances.status_info"]
+                raw_query={"local": True}, exclude_fields=["instances.status_info"]
             )
 
     return gardens
