@@ -416,12 +416,19 @@ jobs:
         run: BG='unstable' docker compose logs --tail 100 beer-garden
         working-directory: ./docker/docker-compose
 
+      - name: Grab Start logs from Beer-Garden
+        run: BG='unstable' docker compose logs beer-garden 2>&1 | head -n 300
+        working-directory: ./docker/docker-compose
+
       - name: Install Develop Version of Brewtils
         run: pip3 install -e git+https://github.com/beer-garden/brewtils@${{env.brewtils}}#egg=brewtils
 
       - name: Install Testing Dependencies
         run: pip3 install -r requirements.txt
         working-directory: ./test/integration
+
+      - name: Grab Instances from Mongo
+        run: docker exec $(docker ps --filter "name=mongodb" --format "{{.Names}}") mongosh beer_garden_v3 --quiet --eval 'db.system.find({"name":"complex"},{"commands":0}).toArray()'
 
       - name: Test Plugins
         run: python3 -m pytest local_plugins/
