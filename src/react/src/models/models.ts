@@ -166,6 +166,7 @@ export interface FolderFile {
   size: number;
   path: string;
   modified_timestamp: number;
+  content?: string;
 }
 
 export interface FolderData {

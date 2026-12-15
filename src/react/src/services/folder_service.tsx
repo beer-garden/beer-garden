@@ -2,14 +2,11 @@ import { FolderData, FolderFile } from "../models/models";
 import { GetAuthHeaders } from "./token_service";
 import { GetBaseURL } from "./util_service";
 
-export const GetFolder = async (path?: string): Promise<FolderData> => {
+export const GetFolder = async (): Promise<FolderData> => {
   const headers = GetAuthHeaders();
   headers.append("Content-Type", "application/json");
 
-  let fetch_url = `${GetBaseURL()}/api/vbeta/directory`;
-  if (path) {
-    fetch_url = `${GetBaseURL()}/api/vbeta/directory/${encodeURIComponent(path)}`;
-  }
+  const fetch_url = `${GetBaseURL()}/api/vbeta/directory/list`;
   const response = await fetch(fetch_url, {
     headers: headers,
     method: "GET",
@@ -22,13 +19,64 @@ export const GetFolder = async (path?: string): Promise<FolderData> => {
   return data;
 };
 
+export const GetFolderPath = async (path?: string): Promise<FolderData> => {
+  if (path === undefined) {
+    return GetFolder();
+  }
+
+  const headers = GetAuthHeaders();
+  headers.append("Content-Type", "application/json");
+
+  const fetch_url = `${GetBaseURL()}/api/vbeta/directory/list`;
+  const response = await fetch(fetch_url, {
+    headers: headers,
+    method: "POST",
+    body: JSON.stringify({
+      path: path,
+    }),
+  });
+  if (!response.ok) {
+    // Handle non-OK responses (e.g., 404, 500)
+    throw new Error(`HTTP error: Status ${response.status}`);
+  }
+  const data = (await response.json()) as FolderData;
+  return data;
+};
+
+export const GetFolderFile = async (
+  path: string,
+  name?: string,
+): Promise<FolderFile> => {
+  const headers = GetAuthHeaders();
+  headers.append("Content-Type", "application/json");
+
+  const fetch_url = `${GetBaseURL()}/api/vbeta/directory/file`;
+  const response = await fetch(fetch_url, {
+    headers: headers,
+    method: "POST",
+    body: JSON.stringify({
+      path: path,
+      name: name,
+    }),
+  });
+  if (!response.ok) {
+    // Handle non-OK responses (e.g., 404, 500)
+    throw new Error(`HTTP error: Status ${response.status}`);
+  }
+  const data = (await response.json()) as FolderFile;
+  return data;
+};
+
 export const DeleteFolderFile = async (path: string): Promise<void> => {
   const headers = GetAuthHeaders();
   headers.append("Content-Type", "application/json");
-  const fetch_url = `${GetBaseURL()}/api/vbeta/directory/${encodeURIComponent(path)}`;
+  const fetch_url = `${GetBaseURL()}/api/vbeta/directory/delete`;
   const response = await fetch(fetch_url, {
     headers: headers,
-    method: "DELETE",
+    method: "POST",
+    body: JSON.stringify({
+      path: path,
+    }),
   });
   if (!response.ok) {
     // Handle non-OK responses (e.g., 404, 500)
@@ -40,10 +88,13 @@ export const CopyFolderFile = async (path: string): Promise<FolderFile> => {
   const headers = GetAuthHeaders();
   headers.append("Content-Type", "application/json");
 
-  const fetch_url = `${GetBaseURL()}/api/vbeta/directory/copy/${encodeURIComponent(path)}`;
+  const fetch_url = `${GetBaseURL()}/api/vbeta/directory/copy`;
   const response = await fetch(fetch_url, {
     headers: headers,
-    method: "GET",
+    method: "POST",
+    body: JSON.stringify({
+      path: path,
+    }),
   });
   if (!response.ok) {
     // Handle non-OK responses (e.g., 404, 500)
@@ -68,6 +119,32 @@ export const CreateFolderFile = async (
     method: "POST",
     body: JSON.stringify({
       isDir: isDir,
+      path: path,
+      name: name,
+      content: content,
+    }),
+  });
+  if (!response.ok) {
+    // Handle non-OK responses (e.g., 404, 500)
+    throw new Error(`HTTP error: Status ${response.status}`);
+  }
+  const data = (await response.json()) as FolderFile;
+  return data;
+};
+
+export const UpdateFolderFile = async (
+  path: string,
+  name: string,
+  content?: string,
+): Promise<FolderFile> => {
+  const headers = GetAuthHeaders();
+  headers.append("Content-Type", "application/json");
+
+  const fetch_url = `${GetBaseURL()}/api/vbeta/directory/file`;
+  const response = await fetch(fetch_url, {
+    headers: headers,
+    method: "PUT",
+    body: JSON.stringify({
       path: path,
       name: name,
       content: content,

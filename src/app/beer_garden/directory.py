@@ -88,7 +88,41 @@ def duplicate_folder_file(path: str):
     }
 
 
-def get_folder_directory(path: str):
+def get_folder_file(path: str):
+    """Get folder or file and information about it including content"""
+    target = Path(path)
+
+    return {
+        "name": target.name,
+        "isDir": target.is_dir(),
+        "size": target.stat().st_size,
+        "path": str(target),
+        "modified_timestamp": target.stat().st_mtime,
+        "content": None if target.is_dir() else target.read_text(encoding="utf-8"),
+    }
+
+
+def update_folder_file(path: str, name: str, content: str):
+    """Partially update a folder or file"""
+    target = Path(path)
+    if name != target.name:
+        new_target = target.with_name(name)
+        target.rename(new_target)
+        target = new_target
+    if content:
+        target.write_text(content, encoding="utf-8")
+
+    return {
+        "name": target.name,
+        "isDir": target.is_dir(),
+        "size": target.stat().st_size,
+        "path": str(target),
+        "modified_timestamp": target.stat().st_mtime,
+        "content": None if target.is_dir() else target.read_text(encoding="utf-8"),
+    }
+
+
+def get_folder_list(path: str):
     directory_files = []
 
     target = Path(path)

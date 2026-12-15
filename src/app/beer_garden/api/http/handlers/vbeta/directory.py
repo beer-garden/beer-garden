@@ -58,6 +58,61 @@ class PluginDirectoryListAPI(AuthorizationHandler):
     async def post(self):
         """
         ---
+        summary: Get a directory specified by path
+        requestBody:
+          name: body
+          description: isDir, path, name, content
+          content:
+              application/json:
+                schema:
+                  properties:
+                    "path":
+                      type: string
+                      required: true
+        responses:
+          200:
+            description: The request directory data
+          404:
+            description: Resource does not exist
+            content:
+              text/plain:
+                schema:
+                  type: 'string'
+                example: Resource does not exist
+          50x:
+            description: Server Exception
+            content:
+              text/plain:
+                schema:
+                  type: 'string'
+                example: Server Exception
+        tags:
+          - Directory
+        """
+        self.minimum_permission = Permissions.GARDEN_ADMIN.name
+        self.verify_user_global_permission()
+
+        args = json_decode(self.request.body)
+        # isDir = args.get("isDir", None)
+        # name = args.get("name", None)
+        path = args.get("path", None)
+        # content = args.get("content", None)
+
+        response = await self.process_operation(
+            Operation(
+                operation_type="DIRECTORY_READ_FOLDER",
+                args=[path],
+            )
+        )
+
+        self.set_header("Content-Type", "application/json; charset=UTF-8")
+        self.write(response)
+
+
+class PluginDirectoryAPI(AuthorizationHandler):
+    async def post(self):
+        """
+        ---
         summary: Create a file or directory
         requestBody:
           name: body
@@ -119,33 +174,24 @@ class PluginDirectoryListAPI(AuthorizationHandler):
         self.write(response)
 
 
-class PluginDirectoryAPI(AuthorizationHandler):
-    async def get(self, path):
+class PluginDirectoryFileAPI(AuthorizationHandler):
+    async def post(self):
         """
         ---
-        summary: Retrieve file structure for a specific path
-        parameters:
-          - name: path
-            in: path
-            required: true
-            description: Path or relative path to the directory
-            type: string
-        responses:
-          200:
-            description: The requested directory data
-            content:
+        summary: Get a file or directory
+        requestBody:
+          name: body
+          description: path, name
+          content:
               application/json:
                 schema:
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      name:
-                        type: string
-                      isDirectory:
-                        type: boolean
-                      size:
-                        type: integer
+                  properties:
+                    "path":
+                      type: string
+                      required: true
+        responses:
+          200:
+            description: File or folder has been successfully found
           404:
             description: Resource does not exist
             content:
@@ -163,29 +209,114 @@ class PluginDirectoryAPI(AuthorizationHandler):
         tags:
           - Directory
         """
+        # self.minimum_permission = Permissions.GARDEN_ADMIN.name
+        # self.verify_user_global_permission()
 
         self.verify_user_permission_for_object(local_garden())
+
+        args = json_decode(self.request.body)
+        path = args.get("path", None)
+
         response = await self.process_operation(
             Operation(
-                operation_type="DIRECTORY_READ_FOLDER",
-                kwargs={
-                    "path": path,
-                },
+                operation_type="DIRECTORY_READ_FILE",
+                args=[path],
             )
         )
+
         self.set_header("Content-Type", "application/json; charset=UTF-8")
         self.write(response)
 
-    async def delete(self, path):
+    async def put(self):
+        """
+        ---
+        summary: Update a folder or file
+        requestBody:
+          name: body
+          description: path
+          content:
+              application/json:
+                schema:
+                  properties:
+                    "path":
+                      type: string
+                      required: true
+                    "name":
+                      type: string
+                      required: true
+                    "content":
+                      type: string
+                      required: false
+        responses:
+          201:
+            description: Updated folder or file with given name
+          400:
+            description: Parameter validation error
+            content:
+              text/plain:
+                schema:
+                  type: 'string'
+                example: Parameter validation error
+          404:
+            description: Resource does not exist
+            content:
+              text/plain:
+                schema:
+                  type: 'string'
+                example: Resource does not exist
+          50x:
+            description: Server Exception
+            content:
+              text/plain:
+                schema:
+                  type: 'string'
+                example: Server Exception
+        tags:
+          - Directory
+        """
+        self.minimum_permission = Permissions.GARDEN_ADMIN.name
+        self.verify_user_global_permission()
+
+        args = json_decode(self.request.body)
+        path = args.get("path", None)
+        name = args.get("name", None)
+        content = args.get("content", None)
+        target = Path(path)
+        if not target.exists():
+            raise NotFoundError
+
+        response = await self.process_operation(
+            Operation(
+                operation_type="DIRECTORY_UPDATE",
+                kwargs={
+                    "path": path,
+                    "name": name,
+                    "content": content,
+                },
+            ),
+            filter_results=False,
+        )
+
+        self.set_status(201)
+        self.set_header("Content-Type", "application/json; charset=UTF-8")
+        self.write(response)
+
+
+class PluginDirectoryDeleteAPI(AuthorizationHandler):
+    async def post(self):
         """
         ---
         summary: Delete a specific file or folder
-        parameters:
-          - name: path
-            in: path
-            required: true
-            description: The path
-            type: string
+        requestBody:
+            name: body
+            description: path
+            content:
+                application/json:
+                  schema:
+                    properties:
+                      "path":
+                        type: string
+                        required: true
         responses:
           204:
             description: Path has been successfully deleted
@@ -208,6 +339,9 @@ class PluginDirectoryAPI(AuthorizationHandler):
         """
         self.minimum_permission = Permissions.GARDEN_ADMIN.name
         self.verify_user_global_permission()
+
+        args = json_decode(self.request.body)
+        path = args.get("path", None)
         target = Path(path)
         if not target.exists():
             raise NotFoundError
@@ -226,16 +360,20 @@ class PluginDirectoryAPI(AuthorizationHandler):
 
 
 class PluginDirectoryCopyAPI(AuthorizationHandler):
-    async def get(self, path):
+    async def post(self):
         """
         ---
         summary: Copy a file or directory into same directory specified by path
-        parameters:
-          - name: path
-            in: path
-            required: true
-            description: The path
-            type: string
+        requestBody:
+          name: body
+          description: path
+          content:
+              application/json:
+                schema:
+                  properties:
+                    "path":
+                      type: string
+                      required: true
         responses:
           201:
             description: Path has been successfully copied
@@ -259,9 +397,12 @@ class PluginDirectoryCopyAPI(AuthorizationHandler):
         self.minimum_permission = Permissions.GARDEN_ADMIN.name
         self.verify_user_global_permission()
 
+        args = json_decode(self.request.body)
+        path = args.get("path", None)
+
         response = await self.process_operation(
             Operation(
-                operation_type="DIRECTORY_DUPLICATE",
+                operation_type="DIRECTORY_COPY",
                 kwargs={
                     "path": path,
                 },

@@ -12,11 +12,15 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { ChangeEvent, useState } from "react";
+import { ChangeEvent, useEffect, useState } from "react";
 
 import { FolderFile } from "../models/models";
 import { useSnackbar } from "../providers/SnackbarProvider";
-import { CreateFolderFile } from "../services/folder_service";
+import {
+  CreateFolderFile,
+  GetFolderFile,
+  UpdateFolderFile,
+} from "../services/folder_service";
 import { GetBreadcrumbs } from "../services/util_service";
 import AccessButton from "./AccessButton";
 
@@ -39,28 +43,78 @@ function PluginFileManagerFolderFile({
   const [folderFileName, setFolderFileName] = useState<string>("");
   const [fileContent, setFileContent] = useState<string>("");
 
+  const loadFolderFile = () => {
+    if (isEdit) {
+      GetFolderFile(folderPath)
+        .then((folderFile: FolderFile) => {
+          setFolderFileName(folderFile.name);
+          if (folderFile.content) {
+            setFileContent(folderFile.content);
+          }
+        })
+        .catch((error) => {
+          showSnackbar({
+            severity: "error",
+            summary: "Error",
+            detail: `Error fetching folder or file: ${error}`,
+            life: 3000,
+          });
+        });
+    }
+  };
+
+  useEffect(() => {
+    if (isVisible) {
+      loadFolderFile();
+    }
+  }, [isVisible]);
+
   function handleSubmit() {
-    CreateFolderFile(isDir, folderPath, folderFileName, fileContent)
-      .then((newFile: FolderFile) => {
-        showSnackbar({
-          severity: "info",
-          summary: `Created ${isDir ? "Folder" : "File"}`,
-          detail: `Created ${isDir ? "Folder" : "File"} ${newFile.name}`,
-          life: 3000,
+    if (isEdit) {
+      UpdateFolderFile(folderPath, folderFileName, fileContent)
+        .then((newFile: FolderFile) => {
+          showSnackbar({
+            severity: "info",
+            summary: `Updated ${isDir ? "Folder" : "File"}`,
+            detail: `Updated ${isDir ? "Folder" : "File"} ${newFile.name}`,
+            life: 3000,
+          });
+          setFolderFileName("");
+          setFileContent("");
+          onUpdate();
+          onClose();
+        })
+        .catch((error) => {
+          showSnackbar({
+            severity: "error",
+            summary: "Error",
+            detail: `Error updating ${isDir ? "Folder" : "File"}: ${error}`,
+            life: 3000,
+          });
         });
-        setFolderFileName("");
-        setFileContent("");
-        onUpdate();
-        onClose();
-      })
-      .catch((error) => {
-        showSnackbar({
-          severity: "error",
-          summary: "Error",
-          detail: `Error creating ${isDir ? "Folder" : "File"}: ${error}`,
-          life: 3000,
+    } else {
+      CreateFolderFile(isDir, folderPath, folderFileName, fileContent)
+        .then((newFile: FolderFile) => {
+          showSnackbar({
+            severity: "info",
+            summary: `Created ${isDir ? "Folder" : "File"}`,
+            detail: `Created ${isDir ? "Folder" : "File"} ${newFile.name}`,
+            life: 3000,
+          });
+          setFolderFileName("");
+          setFileContent("");
+          onUpdate();
+          onClose();
+        })
+        .catch((error) => {
+          showSnackbar({
+            severity: "error",
+            summary: "Error",
+            detail: `Error creating ${isDir ? "Folder" : "File"}: ${error}`,
+            life: 3000,
+          });
         });
-      });
+    }
   }
 
   return (

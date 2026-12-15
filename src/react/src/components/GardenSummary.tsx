@@ -698,13 +698,15 @@ function GardenSummary({
             {gardenRef.current &&
               gardenRef.current.name === selectedGarden?.name && (
                 <>
-                  <PluginFileManager
-                    config={config}
-                    isVisible={pluginFileManagerVisible}
-                    onClose={() => {
-                      setPluginFileManagerVisible(false);
-                    }}
-                  />
+                  {pluginFileManagerVisible && (
+                    <PluginFileManager
+                      config={config}
+                      isVisible={pluginFileManagerVisible}
+                      onClose={() => {
+                        setPluginFileManagerVisible(false);
+                      }}
+                    />
+                  )}
                   <AccessButton
                     label="Manage Plugins"
                     tooltip={`Manage Plugins for ${selectedGarden?.name}`}

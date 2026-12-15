@@ -196,10 +196,12 @@ route_functions = {
     "USER_UPSTREAM_SYNC": beer_garden.user.upstream_users_sync,
     "PUBLISH_EVENT": beer_garden.events.publish,
     "DIRECTORY_READ_ALL": beer_garden.directory.get_plugin_directory,
-    "DIRECTORY_READ_FOLDER": beer_garden.directory.get_folder_directory,
+    "DIRECTORY_READ_FOLDER": beer_garden.directory.get_folder_list,
+    "DIRECTORY_READ_FILE": beer_garden.directory.get_folder_file,
     "DIRECTORY_DELETE": beer_garden.directory.delete_folder_file,
-    "DIRECTORY_DUPLICATE": beer_garden.directory.duplicate_folder_file,
+    "DIRECTORY_COPY": beer_garden.directory.duplicate_folder_file,
     "DIRECTORY_CREATE": beer_garden.directory.create_folder_file,
+    "DIRECTORY_UPDATE": beer_garden.directory.update_folder_file,
 }
 
 # Filter for fields that should not be published outside of Beer Garden

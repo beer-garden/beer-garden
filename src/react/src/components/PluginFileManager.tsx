@@ -2,6 +2,7 @@ import {
   faClone,
   faFileLines,
   faFolder,
+  faPencil,
   faPlus,
   faTrashCan,
   faXmark,
@@ -26,7 +27,7 @@ import { useSnackbar } from "../providers/SnackbarProvider";
 import {
   CopyFolderFile,
   DeleteFolderFile,
-  GetFolder,
+  GetFolderPath,
 } from "../services/folder_service";
 import { checkPermission } from "../services/permission_service";
 import { FAIcon, GetBreadcrumbs } from "../services/util_service";
@@ -49,6 +50,7 @@ function PluginFileManager({
   const showConfirmDialog = useConfirmDialog();
   const isDir = useRef<boolean>(false);
   const isEdit = useRef<boolean>(false);
+  const selectedFolderFile = useRef<string>("");
   const [folder, setFolder] = useState<string>("");
   const [files, setFiles] = useState<Array<FolderFile>>([]);
   const [loading, setLoading] = useState(false);
@@ -60,7 +62,7 @@ function PluginFileManager({
 
   const loadFolder = useCallback(() => {
     setLoading(true);
-    GetFolder(path.current)
+    GetFolderPath(path.current)
       .then((folderData: FolderData) => {
         setFolder(folderData.dir);
         setFiles(folderData.files);
@@ -96,6 +98,14 @@ function PluginFileManager({
   }
 
   function PluginFileManagerTable() {
+    function handleEditFolderFile(folderFile: FolderFile) {
+      isEdit.current = true;
+      isDir.current = folderFile.isDir;
+      //setFolder(folderFile.path);
+      selectedFolderFile.current = folderFile.path;
+      setFolderFileDialogVisible(true);
+    }
+
     function handleDuplicateFolderFile(folderFile: FolderFile) {
       CopyFolderFile(folderFile.path)
         .then((newFile) => {
@@ -193,6 +203,14 @@ function PluginFileManager({
         <Box sx={{ display: "flex" }}>
           <ButtonGroup>
             <>
+              <AccessButton
+                data-testid={`edit-btn-${folderFile.name}`}
+                aria-label={`Edit ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
+                tooltip={`Edit ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
+                onClick={() => handleEditFolderFile(folderFile)}
+              >
+                <FontAwesomeIcon icon={faPencil} />
+              </AccessButton>
               <AccessButton
                 data-testid={`duplicate-btn-${folderFile.name}`}
                 aria-label={`Duplicate ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
@@ -324,14 +342,21 @@ function PluginFileManager({
         </DialogContent>
       </Dialog>
 
-      <PluginFileManagerFolderFile
-        isEdit={isEdit.current}
-        isDir={isDir.current}
-        folderPath={folder}
-        isVisible={folderFileDialogVisible}
-        onClose={() => setFolderFileDialogVisible(false)}
-        onUpdate={() => loadFolder()}
-      />
+      {folderFileDialogVisible && (
+        <PluginFileManagerFolderFile
+          isEdit={isEdit.current}
+          isDir={isDir.current}
+          folderPath={
+            selectedFolderFile.current ? selectedFolderFile.current : folder
+          }
+          isVisible={folderFileDialogVisible}
+          onClose={() => {
+            setFolderFileDialogVisible(false);
+            selectedFolderFile.current = "";
+          }}
+          onUpdate={() => loadFolder()}
+        />
+      )}
     </>
   );
 }
