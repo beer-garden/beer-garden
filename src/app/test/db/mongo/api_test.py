@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import pytest
 from box import Box
+from brewtils.models import Topic
 from mock import Mock
 from pymongo.errors import ConnectionFailure
 
@@ -41,3 +42,22 @@ class TestCheckConnection(object):
         monkeypatch.setattr(beer_garden.db.mongo.api, "MongoClient", connect_mock)
 
         assert beer_garden.db.mongo.api.check_connection(db_config) is False
+
+
+class TestApiCalls(object):
+
+    def test_create(self):
+
+        assert beer_garden.db.mongo.api.count(Topic) == 0
+
+        topic = Topic(name="foo")
+        beer_garden.db.mongo.api.create(topic)
+
+        assert beer_garden.db.mongo.api.count(Topic) == 1
+
+        assert beer_garden.db.mongo.api.query(Topic)[0].id is not None
+
+        raw_topic = beer_garden.db.mongo.api.get_db()["topic"].find({}).to_list()[0]
+
+        assert "_id" in raw_topic
+        assert "id" not in raw_topic

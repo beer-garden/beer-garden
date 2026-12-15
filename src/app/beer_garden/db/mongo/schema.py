@@ -339,16 +339,18 @@ def clean_id(doc, to_mongo=False):
 
         if isinstance(doc, dict):
             if to_mongo:
-                if "id" in doc and doc["id"] is not None:
-                    doc["_id"] = ObjectId(doc["id"])
+                if "id" in doc:
+                    if doc["id"] is not None:
+                        doc["_id"] = ObjectId(doc["id"])
                     del doc["id"]
                 if "uuid" in doc and isinstance(doc["uuid"], UUID):
                     doc["uuid"] = str(doc["uuid"])
             else:
-                if "_id" in doc and (
-                    isinstance(doc["_id"], ObjectId) or isinstance(doc["_id"], str)
-                ):
-                    doc["id"] = str(doc["_id"])
+                if "_id" in doc:
+                    if doc["_id"] is not None and (
+                        isinstance(doc["_id"], ObjectId) or isinstance(doc["_id"], str)
+                    ):
+                        doc["id"] = str(doc["_id"])
                     del doc["_id"]
 
         return doc
