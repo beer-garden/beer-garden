@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import logging
 from typing import Type
 
 from brewtils.models import BaseModel as BrewtilsModel
@@ -27,7 +28,7 @@ from beer_garden.errors import (
     InvalidAuthorizationException,
     InvalidTokenException,
 )
-import logging
+
 
 class AuthorizationHandler(BaseHandler):
     """Handler that builds on BaseHandler and adds support for authorizing requests
@@ -101,64 +102,71 @@ class AuthorizationHandler(BaseHandler):
               if the requesting user does not have permissions to the object
         """
         raw_query = None
-        
-        if model is Queue:
-            if "name" in kwargs:
-                system = db.query_unique(
-                    System,
-                    raise_missing=False,
-                    raw_query={"instances.queue_info.request.name": kwargs["name"]},
-                )
-                if not system:
+        try:
+
+            if model is Queue:
+                if "name" in kwargs:
                     system = db.query_unique(
                         System,
                         raise_missing=False,
-                        raw_query={"instances.queue_info.admin.name": kwargs["name"]},
+                        raw_query={"instances.queue_info.request.name": kwargs["name"]},
                     )
-                if not system:
-                    raise NotFound
+                    if not system:
+                        system = db.query_unique(
+                            System,
+                            raise_missing=False,
+                            raw_query={
+                                "instances.queue_info.admin.name": kwargs["name"]
+                            },
+                        )
+                    if not system:
+                        raise NotFound
 
-                requested_objects = [system]
-            else:
-                raise NotFound
-        else:
-            # Change to brewtils query
-
-            if "raw_query" in kwargs:
-                raw_query = kwargs.pop("raw_query")
-            else:
-                raw_query = None
-
-            raw_query = db.combine_raw_query(
-                raw_query,
-                self.rawFilter.build_filter(
-                    self.current_user, self.minimum_permission, model
-                ),
-            )
-
-            requested_objects = db.query(
-                model, raw_query=raw_query, filter_params=kwargs
-            )
-            if len(requested_objects) > 1:
-                self.logger.error(f"Multi Found: RAW_QUERY={raw_query} :: FILTER_PARAMS={kwargs}")
-                raise NotFound(
-                    "Multiple records returned for schema query: "
-                    f"{model.schema}, {kwargs}, {raw_query}"
-                )
-            elif len(requested_objects) == 0:
-                if len(db.query(model, **kwargs)) > 0:
-                    raise RequestForbidden
+                    requested_objects = [system]
                 else:
-                    self.logger.error(f"Not Found: RAW_QUERY={raw_query} :: FILTER_PARAMS={kwargs}")
                     raise NotFound
+            else:
+                # Change to brewtils query
 
-        try:
+                if "raw_query" in kwargs:
+                    raw_query = kwargs.pop("raw_query")
+                else:
+                    raw_query = None
+
+                raw_query = db.combine_raw_query(
+                    raw_query,
+                    self.rawFilter.build_filter(
+                        self.current_user, self.minimum_permission, model
+                    ),
+                )
+
+                requested_objects = db.query(
+                    model, raw_query=raw_query, filter_params=kwargs
+                )
+                if len(requested_objects) > 1:
+                    raise NotFound(
+                        "Multiple records returned for schema query: "
+                        f"{model.schema}, {kwargs}, {raw_query}"
+                    )
+                elif len(requested_objects) == 0:
+                    if len(db.query(model, **kwargs)) > 0:
+                        raise RequestForbidden
+                    else:
+                        raise NotFound
+
             self.verify_user_permission_for_object(requested_objects[0])
-        except:
-            self.logger.error(f"Not Found: RAW_QUERY={raw_query} :: FILTER_PARAMS={kwargs}")
-            raise
 
-        return requested_objects[0]
+            return requested_objects[0]
+        except RequestForbidden:
+            self.logger.error(
+                f"Forbidden: RAW_QUERY={raw_query} :: FILTER_PARAMS={kwargs}"
+            )
+            raise RequestForbidden
+        except NotFound:
+            self.logger.error(
+                f"Not Found: RAW_QUERY={raw_query} :: FILTER_PARAMS={kwargs}"
+            )
+            raise NotFound
 
     def permissioned_raw_query(self, model: BrewtilsModel) -> dict:  # Updated
         """Returns a Raw Query for the provided Document model filtered down to only
