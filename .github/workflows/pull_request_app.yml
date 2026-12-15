@@ -437,6 +437,10 @@ jobs:
         run: BG='unstable' docker compose logs beer-garden 2>&1 | head -n 300
         working-directory: ./docker/docker-compose
 
+      - name: Grab Instances from Mongo
+        if: failure()
+        run: docker exec docker-compose_mongodb_1 mongosh beer_garden_v3 --quiet --eval 'db.system.find({}).toArray()'
+
       - name: Shutdown Docker Containers
         run: docker compose stop
         working-directory: ./docker/docker-compose
