@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import json
+import logging
 from asyncio import Future
 
 from brewtils.errors import ModelValidationError, RequestProcessingError
@@ -8,6 +9,8 @@ from brewtils.schema_parser import SchemaParser
 
 from beer_garden.api.http.base_handler import future_wait
 from beer_garden.api.http.handlers import AuthorizationHandler
+
+logger = logging.getLogger(__name__)
 
 
 class InstanceAPI(AuthorizationHandler):
@@ -164,74 +167,85 @@ class InstanceAPI(AuthorizationHandler):
         patch = SchemaParser.parse_patch(self.request.decoded_body, from_string=True)
 
         for op in patch:
-            operation = op.operation.lower()
+            try:
+                operation = op.operation.lower()
 
-            if operation == "initialize":
-                runner_id = None
-                if op.value:
-                    runner_id = op.value.get("runner_id")
+                if operation == "initialize":
+                    runner_id = None
+                    if op.value:
+                        runner_id = op.value.get("runner_id")
 
-                response = await self.process_operation(
-                    Operation(
-                        operation_type="INSTANCE_INITIALIZE",
-                        args=[instance_id],
-                        kwargs={"runner_id": runner_id},
-                    )
-                )
-
-            elif operation == "start":
-                response = await self.process_operation(
-                    Operation(
-                        operation_type="INSTANCE_START",
-                        args=[instance_id],
-                    )
-                )
-
-            elif operation == "restart":
-                response = await self.process_operation(
-                    Operation(operation_type="INSTANCE_RESTART", args=[instance_id])
-                )
-
-            elif operation == "stop":
-                response = await self.process_operation(
-                    Operation(
-                        operation_type="INSTANCE_STOP",
-                        args=[instance_id],
-                    )
-                )
-
-            elif operation == "heartbeat":
-                response = await self.process_operation(
-                    Operation(operation_type="INSTANCE_HEARTBEAT", args=[instance_id])
-                )
-
-            elif operation == "replace":
-                if op.path.lower() == "/status":
                     response = await self.process_operation(
                         Operation(
-                            operation_type="INSTANCE_UPDATE",
+                            operation_type="INSTANCE_INITIALIZE",
                             args=[instance_id],
-                            kwargs={"new_status": op.value},
+                            kwargs={"runner_id": runner_id},
                         )
                     )
-                else:
-                    raise ModelValidationError(f"Unsupported path '{op.path}'")
 
-            elif operation == "update":
-                if op.path.lower() == "/metadata":
+                elif operation == "start":
                     response = await self.process_operation(
                         Operation(
-                            operation_type="INSTANCE_UPDATE",
+                            operation_type="INSTANCE_START",
                             args=[instance_id],
-                            kwargs={"metadata": op.value},
                         )
                     )
+
+                elif operation == "restart":
+                    response = await self.process_operation(
+                        Operation(operation_type="INSTANCE_RESTART", args=[instance_id])
+                    )
+
+                elif operation == "stop":
+                    response = await self.process_operation(
+                        Operation(
+                            operation_type="INSTANCE_STOP",
+                            args=[instance_id],
+                        )
+                    )
+
+                elif operation == "heartbeat":
+                    response = await self.process_operation(
+                        Operation(
+                            operation_type="INSTANCE_HEARTBEAT", args=[instance_id]
+                        )
+                    )
+
+                elif operation == "replace":
+                    if op.path.lower() == "/status":
+                        response = await self.process_operation(
+                            Operation(
+                                operation_type="INSTANCE_UPDATE",
+                                args=[instance_id],
+                                kwargs={"new_status": op.value},
+                            )
+                        )
+                    else:
+                        raise ModelValidationError(f"Unsupported path '{op.path}'")
+
+                elif operation == "update":
+                    if op.path.lower() == "/metadata":
+                        response = await self.process_operation(
+                            Operation(
+                                operation_type="INSTANCE_UPDATE",
+                                args=[instance_id],
+                                kwargs={"metadata": op.value},
+                            )
+                        )
+                    else:
+                        raise ModelValidationError(f"Unsupported path '{op.path}'")
+
                 else:
-                    raise ModelValidationError(f"Unsupported path '{op.path}'")
+                    raise ModelValidationError(
+                        f"Unsupported operation '{op.operation}'"
+                    )
 
-            else:
-                raise ModelValidationError(f"Unsupported operation '{op.operation}'")
-
+            except Exception as ex:
+                logger.error(
+                    f"Failed to run operation {op.path} for {op.value} against {instance_id}"
+                )
+                logger.error(ex)
+                raise ex
         self.set_header("Content-Type", "application/json; charset=UTF-8")
         self.write(response)
 
