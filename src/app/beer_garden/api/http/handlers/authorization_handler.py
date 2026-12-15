@@ -129,19 +129,19 @@ class AuthorizationHandler(BaseHandler):
                 # Change to brewtils query
 
                 if "raw_query" in kwargs:
-                    raw_query = kwargs.pop("raw_query")
+                    raw_query_kwarg = kwargs.pop("raw_query")
                 else:
-                    raw_query = None
+                    raw_query_kwarg = None
 
                 raw_query = db.combine_raw_query(
-                    raw_query,
+                    raw_query_kwarg,
                     self.rawFilter.build_filter(
                         self.current_user, self.minimum_permission, model
                     ),
                 )
 
                 requested_objects = db.query(
-                    model, raw_query=raw_query, filter_params=kwargs
+                    model, raw_query=raw_query, **kwargs
                 )
                 if len(requested_objects) > 1:
                     raise NotFound(
@@ -149,7 +149,7 @@ class AuthorizationHandler(BaseHandler):
                         f"{model.schema}, {kwargs}, {raw_query}"
                     )
                 elif len(requested_objects) == 0:
-                    if len(db.query(model, **kwargs)) > 0:
+                    if len(db.query(model, raw_query=raw_query_kwarg, **kwargs)) > 0:
                         raise RequestForbidden
                     else:
                         raise NotFound
