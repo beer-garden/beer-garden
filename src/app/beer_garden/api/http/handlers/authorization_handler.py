@@ -100,6 +100,8 @@ class AuthorizationHandler(BaseHandler):
             RequestForbidden: This is raised through the permission verification call
               if the requesting user does not have permissions to the object
         """
+        raw_query = None
+        
         if model is Queue:
             if "name" in kwargs:
                 system = db.query_unique(
@@ -150,7 +152,11 @@ class AuthorizationHandler(BaseHandler):
                     self.logger.error(f"Not Found: RAW_QUERY={raw_query} :: FILTER_PARAMS={kwargs}")
                     raise NotFound
 
-        self.verify_user_permission_for_object(requested_objects[0])
+        try:
+            self.verify_user_permission_for_object(requested_objects[0])
+        except:
+            self.logger.error(f"Not Found: RAW_QUERY={raw_query} :: FILTER_PARAMS={kwargs}")
+            raise
 
         return requested_objects[0]
 
