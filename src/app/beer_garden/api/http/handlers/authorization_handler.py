@@ -27,7 +27,7 @@ from beer_garden.errors import (
     InvalidAuthorizationException,
     InvalidTokenException,
 )
-
+import logging
 
 class AuthorizationHandler(BaseHandler):
     """Handler that builds on BaseHandler and adds support for authorizing requests
@@ -35,6 +35,7 @@ class AuthorizationHandler(BaseHandler):
 
     rawFilter = RawFilterBuilder()
     modelFilter = ModelFilter()
+    logger = logging.getLogger(__name__)
 
     minimum_permission = Permissions.READ_ONLY.name
 
@@ -137,6 +138,7 @@ class AuthorizationHandler(BaseHandler):
                 model, raw_query=raw_query, filter_params=kwargs
             )
             if len(requested_objects) > 1:
+                self.logger.error(f"Multi Found: RAW_QUERY={raw_query} :: FILTER_PARAMS={kwargs}")
                 raise NotFound(
                     "Multiple records returned for schema query: "
                     f"{model.schema}, {kwargs}, {raw_query}"
@@ -145,6 +147,7 @@ class AuthorizationHandler(BaseHandler):
                 if len(db.query(model, **kwargs)) > 0:
                     raise RequestForbidden
                 else:
+                    self.logger.error(f"Not Found: RAW_QUERY={raw_query} :: FILTER_PARAMS={kwargs}")
                     raise NotFound
 
         self.verify_user_permission_for_object(requested_objects[0])

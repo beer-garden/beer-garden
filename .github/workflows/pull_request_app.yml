@@ -439,7 +439,7 @@ jobs:
 
       - name: Grab Instances from Mongo
         if: failure()
-        run: docker exec $(docker ps --filter "name=mongodb" --format "{{.Names}}") mongosh beer_garden_v3 --quiet --eval 'db.system.find({}).toArray()'
+        run: docker exec $(docker ps --filter "name=mongodb" --format "{{.Names}}") mongosh beer_garden_v3 --quiet --eval 'db.system.find({"name":"complex"}).toArray()'
 
       - name: Shutdown Docker Containers
         run: docker compose stop
