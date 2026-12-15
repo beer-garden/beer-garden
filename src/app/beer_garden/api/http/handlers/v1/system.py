@@ -242,7 +242,6 @@ class SystemAPI(AuthorizationHandler):
                     kwargs["add_instances"].append(
                         SchemaParser.parse_instance(op.value)
                     )
-                    self.logger.error(f"Adding Instance {op.value}")
                 else:
                     raise ModelValidationError(f"Unsupported path for add '{op.path}'")
 
@@ -466,7 +465,6 @@ class SystemListAPI(AuthorizationHandler):
         """
         self.minimum_permission = Permissions.PLUGIN_ADMIN.name
         system = SchemaParser.parse_system(self.request.decoded_body, from_string=True)
-        self.logger.error(f"Creating System {system.name} with instance {system.instances[0].name if len(system.instances) > 0 else ''}")
 
         self.verify_user_permission_for_object(system)
 
