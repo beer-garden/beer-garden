@@ -481,9 +481,24 @@ async def heartbeat_async(
     instance_id: str = None, instance: Instance = None, system: System = None, **_
 ) -> dict:
 
-    instance = await update_async(
-        instance_id=instance_id, instance=instance, system=system, new_status="RUNNING"
+    system, instance = await _from_kwargs_async(
+        system=system, instance=instance, instance_id=instance_id
     )
+
+    if instance.status not in ["AWAITING_SYSTEM"]:
+        instance = await update_async(
+            instance_id=instance_id,
+            instance=instance,
+            system=system,
+            new_status="RUNNING",
+        )
+    else:
+        instance = await update_async(
+            instance_id=instance_id,
+            instance=instance,
+            system=system,
+            new_status=instance.status,
+        )
 
     return instance
 
