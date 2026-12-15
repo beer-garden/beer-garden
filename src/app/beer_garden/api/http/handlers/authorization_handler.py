@@ -121,8 +121,16 @@ class AuthorizationHandler(BaseHandler):
         else:
             # Change to brewtils query
 
-            raw_query = self.rawFilter.build_filter(
-                self.current_user, self.minimum_permission, model
+            if "raw_query" in kwargs:
+                raw_query = kwargs.pop("raw_query")
+            else:
+                raw_query = None
+
+            raw_query = db.combine_raw_query(
+                raw_query,
+                self.rawFilter.build_filter(
+                    self.current_user, self.minimum_permission, model
+                ),
             )
 
             requested_objects = db.query(
