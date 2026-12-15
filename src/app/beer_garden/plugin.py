@@ -450,6 +450,8 @@ async def update_async(
 
         status_change = new_status != instance.status
 
+        instance.status = new_status
+
         instance.status_info.set_status_heartbeat(
             new_status, max_history=config.get("plugin.status_history")
         )

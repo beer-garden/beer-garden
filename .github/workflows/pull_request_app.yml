@@ -431,7 +431,7 @@ jobs:
         run: docker exec $(docker ps --filter "name=mongodb" --format "{{.Names}}") mongosh beer_garden_v3 --quiet --eval 'db.system.find({"name":"complex"},{"commands":0}).toArray()'
 
       - name: Test Plugins
-        run: python3 -m pytest local_plugins/plugins/requires_test.py
+        run: python3 -m pytest local_plugins/
         working-directory: ./test/integration
 
       - name: Grab End logs from Beer-Garden
