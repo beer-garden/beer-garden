@@ -267,3 +267,6 @@ class BaseHandler(RequestHandler):
             return schema().load(self.request_body)
         except MarshmallowValidationError:
             raise BadRequest
+
+    def trace(self, *_, **_):
+        raise HTTPError(405)
