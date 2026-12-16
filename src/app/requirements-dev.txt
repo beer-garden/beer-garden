@@ -4,7 +4,7 @@
 #
 #    pip-compile requirements-dev.in
 #
--e git+https://github.com/beer-garden/brewtils@rc_3_33#egg=brewtils
+-e git+https://github.com/beer-garden/brewtils@develop#egg=brewtils
     # via
     #   -c requirements.txt
     #   -r requirements-dev.in
@@ -14,51 +14,51 @@ appdirs==1.4.4
     # via
     #   -c requirements.txt
     #   brewtils
-attrs==25.4.0
+attrs==26.1.0
     # via flake8-bugbear
-babel==2.17.0
+babel==2.19.0
     # via sphinx
-black==25.12.0
+black==26.12.0
     # via -r requirements-dev.in
-certifi==2025.11.12
+certifi==2026.11.20
     # via
     #   -c requirements.txt
     #   requests
-charset-normalizer==3.4.4
+charset-normalizer==3.5.3
     # via
     #   -c requirements.txt
     #   requests
-click==8.3.1
+click==8.5.1
     # via black
 codecov==2.1.13
     # via -r requirements-dev.in
-coverage==7.13.0
+coverage==7.18.0
     # via
     #   -r requirements-dev.in
     #   codecov
-dnspython==2.8.0
+dnspython==2.9.2
     # via
     #   -c requirements.txt
     #   pymongo
-docker==7.1.0
+docker==7.2.0
     # via testcontainers
 docutils==0.16
     # via
     #   sphinx
     #   sphinx-rtd-theme
-flake8==7.3.0
+flake8==7.5.0
     # via
     #   -r requirements-dev.in
     #   flake8-bugbear
-flake8-bugbear==25.11.29
+flake8-bugbear==26.12.14
     # via -r requirements-dev.in
-idna==3.11
+idna==3.22
     # via
     #   -c requirements.txt
     #   requests
-imagesize==1.4.1
+imagesize==2.0.1
     # via sphinx
-iniconfig==2.3.0
+iniconfig==2.3.1
     # via pytest
 isort==7.0.0
     # via -r requirements-dev.in
@@ -68,7 +68,7 @@ lark-parser==0.12.0
     # via
     #   -c requirements.txt
     #   brewtils
-markupsafe==3.0.3
+markupsafe==3.0.4
     # via jinja2
 marshmallow==4.0.1
     # via
@@ -78,58 +78,59 @@ mccabe==0.7.0
     # via flake8
 mock==5.2.0
     # via -r requirements-dev.in
-mypy-extensions==1.1.0
+mypy-extensions==1.2.0
     # via black
-packaging==25.0
+packaging==26.4
     # via
     #   -c requirements.txt
     #   black
     #   brewtils
     #   pytest
     #   sphinx
-pathspec==0.12.1
+    #   wheel
+pathspec==1.1.1
     # via black
-pika==1.3.2
+pika==1.4.0
     # via
     #   -c requirements.txt
     #   brewtils
-platformdirs==4.5.1
+platformdirs==4.15.1
     # via black
-pluggy==1.6.0
+pluggy==1.7.0
     # via pytest
-pycodestyle==2.14.0
+pycodestyle==2.15.0
     # via flake8
-pyflakes==3.4.0
+pyflakes==4.1.0
     # via flake8
-pygments==2.19.2
+pygments==2.21.0
     # via
     #   pytest
     #   sphinx
-pymongo==4.15.5
+pymongo==4.20.3
     # via
     #   -c requirements.txt
     #   testcontainers
-pytest==9.0.2
+pytest==9.2.0
     # via
     #   -r requirements-dev.in
     #   pytest-lazy-fixtures
     #   pytest-mock
     #   pytest-tornado
-pytest-lazy-fixtures==1.4.0
+pytest-lazy-fixtures==1.4.1
     # via -r requirements-dev.in
-pytest-mock==3.15.1
+pytest-mock==3.17.0
     # via -r requirements-dev.in
 pytest-tornado==0.8.1
     # via -r requirements-dev.in
-python-box==7.3.2
+python-box==7.4.1
     # via
     #   -c requirements.txt
     #   yapconf
-python-dotenv==1.2.1
+python-dotenv==1.2.4
     # via testcontainers
-pytokens==0.3.0
+pytokens==0.4.1
     # via black
-requests==2.32.5
+requests==2.34.2
     # via
     #   -c requirements.txt
     #   brewtils
@@ -142,7 +143,7 @@ simplejson==3.20.2
     #   brewtils
 six==1.17.0
     # via sphinx
-snowballstemmer==3.0.1
+snowballstemmer==3.2.1
     # via sphinx
 sphinx==1.8.6
     # via
@@ -154,15 +155,15 @@ sphinxcontrib-serializinghtml==2.0.0
     # via sphinxcontrib-websupport
 sphinxcontrib-websupport==1.2.4
     # via sphinx
-testcontainers[mongodb]==4.13.3
+testcontainers[mongodb]==4.15.0
     # via -r requirements-dev.in
-tornado==6.5.4
+tornado==6.6.2
     # via
     #   -c requirements.txt
     #   pytest-tornado
-typing-extensions==4.15.0
+typing-extensions==4.16.0
     # via testcontainers
-urllib3==2.6.2
+urllib3==2.8.1
     # via
     #   -c requirements.txt
     #   docker
@@ -172,12 +173,13 @@ watchdog==6.0.0
     # via
     #   -c requirements.txt
     #   yapconf
-wheel==0.45.1
+wheel==0.48.0
     # via -r requirements-dev.in
-wrapt==2.0.1
+wrapt==2.5.2
     # via
     #   -c requirements.txt
     #   brewtils
+    #   testcontainers
 yapconf==0.5.0
     # via
     #   -c requirements.txt
