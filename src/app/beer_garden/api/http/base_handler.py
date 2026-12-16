@@ -268,5 +268,5 @@ class BaseHandler(RequestHandler):
         except MarshmallowValidationError:
             raise BadRequest
 
-    def trace(self, *_, **_):
+    def trace(self, *_, **__):
         raise HTTPError(405)
