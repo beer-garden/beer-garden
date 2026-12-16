@@ -573,14 +573,16 @@ function SystemCard({
             isVisible={statusHistoryVisible}
             onClose={closeStatusHistoryDialog}
           />
-          <PluginFileManager
-            config={config}
-            folderPath={runnerPath()}
-            isVisible={pluginFileManagerVisible}
-            onClose={() => {
-              setPluginFileManagerVisible(false);
-            }}
-          />
+          {pluginFileManagerVisible && (
+            <PluginFileManager
+              config={config}
+              pluginName={runnerPath()}
+              isVisible={pluginFileManagerVisible}
+              onClose={() => {
+                setPluginFileManagerVisible(false);
+              }}
+            />
+          )}
           <AccessButton
             size="small"
             title={`Admin Tools for ${instance.name} in ${system.namespace}.${system.name}.${system.version}`}

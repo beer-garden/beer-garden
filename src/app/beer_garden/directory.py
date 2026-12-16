@@ -2,6 +2,7 @@ import logging
 import os
 import shutil
 from pathlib import Path
+from typing import Optional
 
 from brewtils.errors import NotFoundError
 
@@ -122,13 +123,15 @@ def update_folder_file(path: str, name: str, content: str):
     }
 
 
-def get_folder_list(path: str):
+def get_folder_list(path: Optional[str], plugin_name: Optional[str]):
     directory_files = []
 
-    target = Path(path)
-    if not target.exists():
-        plugin_dir = config.get("plugin.local.directory")
-        target = Path(os.path.join(plugin_dir, path))
+    root_path = config.get("plugin.local.directory")
+    target = Path(root_path)
+    if path:
+        target = Path(path)
+    if plugin_name:
+        target = Path(os.path.join(root_path, plugin_name))
 
     with os.scandir(target) as entries:
         for entry in entries:

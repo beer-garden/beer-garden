@@ -27,7 +27,7 @@ import { useSnackbar } from "../providers/SnackbarProvider";
 import {
   CopyFolderFile,
   DeleteFolderFile,
-  GetFolderPath,
+  GetFolder,
 } from "../services/folder_service";
 import { checkPermission } from "../services/permission_service";
 import { FAIcon, GetBreadcrumbs } from "../services/util_service";
@@ -38,11 +38,13 @@ import PluginFileManagerFolderFile from "./PluginFileManagerFolderFile";
 function PluginFileManager({
   config,
   folderPath,
+  pluginName,
   isVisible = false,
   onClose,
 }: {
   config: Config;
   folderPath?: string;
+  pluginName?: string;
   isVisible: boolean;
   onClose: () => void;
 }) {
@@ -62,7 +64,7 @@ function PluginFileManager({
 
   const loadFolder = useCallback(() => {
     setLoading(true);
-    GetFolderPath(path.current)
+    GetFolder(path.current, pluginName)
       .then((folderData: FolderData) => {
         setFolder(folderData.dir);
         setFiles(folderData.files);
@@ -101,7 +103,6 @@ function PluginFileManager({
     function handleEditFolderFile(folderFile: FolderFile) {
       isEdit.current = true;
       isDir.current = folderFile.isDir;
-      //setFolder(folderFile.path);
       selectedFolderFile.current = folderFile.path;
       setFolderFileDialogVisible(true);
     }

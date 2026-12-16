@@ -2,7 +2,7 @@ import { FolderData, FolderFile } from "../models/models";
 import { GetAuthHeaders } from "./token_service";
 import { GetBaseURL } from "./util_service";
 
-export const GetFolder = async (): Promise<FolderData> => {
+export const GetRootFolder = async (): Promise<FolderData> => {
   const headers = GetAuthHeaders();
   headers.append("Content-Type", "application/json");
 
@@ -19,9 +19,12 @@ export const GetFolder = async (): Promise<FolderData> => {
   return data;
 };
 
-export const GetFolderPath = async (path?: string): Promise<FolderData> => {
-  if (path === undefined) {
-    return GetFolder();
+export const GetFolder = async (
+  path?: string,
+  pluginName?: string,
+): Promise<FolderData> => {
+  if (path === undefined && pluginName === undefined) {
+    return GetRootFolder();
   }
 
   const headers = GetAuthHeaders();
@@ -33,6 +36,7 @@ export const GetFolderPath = async (path?: string): Promise<FolderData> => {
     method: "POST",
     body: JSON.stringify({
       path: path,
+      plugin_name: pluginName,
     }),
   });
   if (!response.ok) {
