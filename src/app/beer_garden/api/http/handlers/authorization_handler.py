@@ -180,7 +180,7 @@ class AuthorizationHandler(BaseHandler):
                 access to the object
 
         Returns:
-            dict: A mongoengine Raw Query
+            dict: A pymongo Raw Query
 
         Raises:
             RequestForbidden: The requesting user has access to no objects of the given

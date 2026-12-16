@@ -278,7 +278,7 @@ def check_indexes(schema: MongoSchema):
             schema.collection,
         )
 
-        # Unfortunately mongoengine sucks. The index that failed is only
+        # Unfortunately pymongo sucks. The index that failed is only
         # returned as part of the error message. I REALLY don't want to parse
         # an error string to find the index to drop. Also, ME only verifies /
         # creates the indexes in bulk - there's no way to iterate through the

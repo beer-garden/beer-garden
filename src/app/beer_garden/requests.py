@@ -221,7 +221,7 @@ class RequestValidator(object):
 
         Note: It is significant that we build the parameters as a separate object and
         then assign it. This is significant because when you are setting a value to
-        None, mongoengine interprets this as "mark the item for deletion" meaning that
+        None, pymongo interprets this as "mark the item for deletion" meaning that
         when you save that attribute, it will actually get deleted. Sounds weird right?
         Well at least you didn't have to troubleshoot it.
 
@@ -316,7 +316,7 @@ class RequestValidator(object):
                     if key == "instance_name":
                         key_reference_value = request.instance_name
                     else:
-                        # Mongoengine stores None keys as 'null', use instead of None
+                        # pymongo stores None keys as 'null', use instead of None
                         key_reference_value = request.parameters.get(key) or "null"
 
                     raw_allowed = choices.value.get(key_reference_value)

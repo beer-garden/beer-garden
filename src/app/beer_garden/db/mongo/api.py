@@ -788,7 +788,7 @@ def _bulk_operations(objs: List[ModelItem]):
 
 async def async_bulk_update(objs: List[ModelItem]) -> None:
     """List of objects to bulk update. These do not invoke custom functions
-        like save or update in mongoengine models
+        like save or update in pymongo models
 
     Args:
         objs (list[ModelItem]): List of objects to bulk update
@@ -804,7 +804,7 @@ async def async_bulk_update(objs: List[ModelItem]) -> None:
 
 def bulk_update(objs: List[ModelItem]) -> None:
     """List of objects to bulk update. These do not invoke custom functions
-        like save or update in mongoengine models
+        like save or update in pymongo models
 
     Args:
         objs (list[ModelItem]): List of objects to bulk update

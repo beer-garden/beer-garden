@@ -421,7 +421,7 @@ def update_system(
 
         system.commands = new_commands
 
-    # If we set an attribute to None mongoengine marks that attribute for deletion
+    # If we set an attribute to None pymongo marks that attribute for deletion
     # That's why we explicitly test each of these
     if description is not None:
         system.description = description

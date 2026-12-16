@@ -12,7 +12,7 @@ def _remove_queue_info(response: str, many: bool = False) -> str:
     """Strips out the queue_type and queue_info from the Systems response json.
 
     This exists because the natural path of getting System data is so tightly integrated
-    with the brewtils schemas and the back and forth between mongoengine and brewtils
+    with the brewtils schemas and the back and forth between pymongo and brewtils
     models that attempting to change the schema used for initial serialization is too
     risky. Instead, this takes the serialized response and just runs it through another
     Schema that strips out the queue info.
