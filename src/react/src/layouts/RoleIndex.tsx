@@ -217,217 +217,121 @@ function RoleIndex({
     </div>
   );
 
-  function RoleTable() {
-    function handleDeleteRole(role: Role) {
-      if (role && role.id) {
-        DeleteRole(role.id)
-          .then(() => {
-            setRoles((currentRoles) => {
-              return currentRoles.filter((r) => r.id !== role.id);
-            });
-            showSnackbar({
-              severity: "info",
-              summary: "Role Deleted",
-              detail: `Deleted role: ${role.name}`,
-              life: 3000,
-            });
-          })
-          .catch((error) => {
-            showSnackbar({
-              severity: "error",
-              summary: "Error",
-              detail: `Error deleting the role: ${error}`,
-              life: 3000,
-            });
+  function handleDeleteRole(role: Role) {
+    if (role && role.id) {
+      DeleteRole(role.id)
+        .then(() => {
+          setRoles((currentRoles) => {
+            return currentRoles.filter((r) => r.id !== role.id);
           });
-      }
+          showSnackbar({
+            severity: "info",
+            summary: "Role Deleted",
+            detail: `Deleted role: ${role.name}`,
+            life: 3000,
+          });
+        })
+        .catch((error) => {
+          showSnackbar({
+            severity: "error",
+            summary: "Error",
+            detail: `Error deleting the role: ${error}`,
+            life: 3000,
+          });
+        });
     }
+  }
 
-    function handleLoadRole(role: Role, isNew = true) {
-      roleId.current = role.id;
-      isEdit.current = !isNew;
-      setDialogVisible(true);
-    }
+  function handleLoadRole(role: Role, isNew = true) {
+    roleId.current = role.id;
+    isEdit.current = !isNew;
+    setDialogVisible(true);
+  }
 
-    function roleNameTemplate(role: Role) {
-      if (role.protected) {
-        return (
-          <Box sx={{ display: "flex" }}>
-            <FAIcon
-              icon={faUserShield}
-              title="Protected Role"
-              role="img"
-              aria-label="Protected Role"
-              sx={{ mr: 1 }}
-            />
-            {role.name}
-          </Box>
-        );
-      } else if (role.file_generated) {
-        return (
-          <Box sx={{ display: "flex" }}>
-            <FAIcon
-              icon={faUserTag}
-              title="Generated Role"
-              role="img"
-              aria-label="File Generated Role"
-              sx={{ mr: 1 }}
-            />
-            {role.name}
-          </Box>
-        );
-      } else {
-        return (
-          <Box sx={{ display: "flex" }}>
-            <FAIcon
-              icon={faUserGear}
-              title="Unprotected Role"
-              role="img"
-              aria-label="Unprotected Role"
-              sx={{ mr: 1 }}
-            />
-            {role.name}
-          </Box>
-        );
-      }
-    }
-
-    function roleButtonTemplate(role: Role) {
-      // Show delete
-      if (!checkPermission(config, "GARDEN_ADMIN", { global: true })) {
-        return <></>;
-      }
+  function roleNameTemplate(role: Role) {
+    if (role.protected) {
       return (
         <Box sx={{ display: "flex" }}>
-          <ButtonGroup>
-            <AccessButton
-              data-testid={`duplicate-btn-${role.name}`}
-              aria-label={`Duplicate ${role.name}`}
-              tooltip={`Duplicate ${role.name}`}
-              onClick={() => handleLoadRole(role, true)}
-              {...GenerateTourProps(duplicateRoleTourStep)}
-            >
-              <FontAwesomeIcon icon={faClone} />
-            </AccessButton>
-            {!role.file_generated && !role.protected && (
-              <AccessButton
-                data-testid={`edit-btn-${role.name}`}
-                aria-label={`Edit ${role.name}`}
-                tooltip={`Edit ${role.name}`}
-                onClick={() => handleLoadRole(role, false)}
-                {...GenerateTourProps(editRoleTourStep)}
-              >
-                <FontAwesomeIcon icon={faPencil} />
-              </AccessButton>
-            )}
-            {!role.file_generated && !role.protected && (
-              <AccessButton
-                data-testid={`delete-btn-${role.name}`}
-                aria-label={`Delete ${role.name}`}
-                tooltip={`Delete ${role.name}`}
-                onClick={() => handleDeleteRole(role)}
-                {...GenerateTourProps(deleteRoleTourStep)}
-              >
-                <FontAwesomeIcon icon={faTrashCan} />
-              </AccessButton>
-            )}
-          </ButtonGroup>
+          <FAIcon
+            icon={faUserShield}
+            title="Protected Role"
+            role="img"
+            aria-label="Protected Role"
+            sx={{ mr: 1 }}
+          />
+          {role.name}
+        </Box>
+      );
+    } else if (role.file_generated) {
+      return (
+        <Box sx={{ display: "flex" }}>
+          <FAIcon
+            icon={faUserTag}
+            title="Generated Role"
+            role="img"
+            aria-label="File Generated Role"
+            sx={{ mr: 1 }}
+          />
+          {role.name}
+        </Box>
+      );
+    } else {
+      return (
+        <Box sx={{ display: "flex" }}>
+          <FAIcon
+            icon={faUserGear}
+            title="Unprotected Role"
+            role="img"
+            aria-label="Unprotected Role"
+            sx={{ mr: 1 }}
+          />
+          {role.name}
         </Box>
       );
     }
+  }
 
+  function roleButtonTemplate(role: Role) {
+    // Show delete
+    if (!checkPermission(config, "GARDEN_ADMIN", { global: true })) {
+      return <></>;
+    }
     return (
-      <div>
-        <EnhancedTable
-          data-testid="role-datatable"
-          data={roles}
-          isLoading={loading}
-          aria-label="Roles Table"
-          columns={[
-            {
-              id: "name",
-              field: "name",
-              label: "Role",
-              sortable: true,
-              filterable: true,
-              isString: true,
-              template: roleNameTemplate,
-            },
-            {
-              id: "permission",
-              field: "permission",
-              label: "Permission",
-              sortable: true,
-              filterable: true,
-              isString: true,
-            },
-            {
-              id: "description",
-              field: "description",
-              label: "Description",
-              sortable: true,
-              filterable: true,
-              isString: true,
-            },
-            {
-              id: "scope_gardens",
-              field: "scope_gardens",
-              label: "Garden Scope",
-              sortable: true,
-              filterable: true,
-              isString: true,
-            },
-            {
-              id: "scope_namespaces",
-              field: "scope_namespaces",
-              label: "Namespace Scope",
-              sortable: true,
-              filterable: true,
-              isString: true,
-            },
-            {
-              id: "scope_systems",
-              field: "scope_systems",
-              label: "System Scope",
-              sortable: true,
-              filterable: true,
-              isString: true,
-            },
-            {
-              id: "scope_versions",
-              field: "scope_versions",
-              label: "Version Scope",
-              sortable: true,
-              filterable: true,
-              isString: true,
-            },
-            {
-              id: "scope_instances",
-              field: "scope_instances",
-              label: "Instance Scope",
-              sortable: true,
-              filterable: true,
-              isString: true,
-            },
-            {
-              id: "scope_commands",
-              field: "scope_commands",
-              label: "Command Scope",
-              sortable: true,
-              filterable: true,
-              isString: true,
-            },
-            {
-              id: "action",
-              label: "",
-              template: roleButtonTemplate,
-            },
-          ]}
-          header={header}
-          defaultOrderBy="name"
-          defaultOrder="desc"
-        />
-      </div>
+      <Box sx={{ display: "flex" }}>
+        <ButtonGroup>
+          <AccessButton
+            data-testid={`duplicate-btn-${role.name}`}
+            aria-label={`Duplicate ${role.name}`}
+            tooltip={`Duplicate ${role.name}`}
+            onClick={() => handleLoadRole(role, true)}
+            {...GenerateTourProps(duplicateRoleTourStep)}
+          >
+            <FontAwesomeIcon icon={faClone} />
+          </AccessButton>
+          {!role.file_generated && !role.protected && (
+            <AccessButton
+              data-testid={`edit-btn-${role.name}`}
+              aria-label={`Edit ${role.name}`}
+              tooltip={`Edit ${role.name}`}
+              onClick={() => handleLoadRole(role, false)}
+              {...GenerateTourProps(editRoleTourStep)}
+            >
+              <FontAwesomeIcon icon={faPencil} />
+            </AccessButton>
+          )}
+          {!role.file_generated && !role.protected && (
+            <AccessButton
+              data-testid={`delete-btn-${role.name}`}
+              aria-label={`Delete ${role.name}`}
+              tooltip={`Delete ${role.name}`}
+              onClick={() => handleDeleteRole(role)}
+              {...GenerateTourProps(deleteRoleTourStep)}
+            >
+              <FontAwesomeIcon icon={faTrashCan} />
+            </AccessButton>
+          )}
+        </ButtonGroup>
+      </Box>
     );
   }
 
@@ -457,7 +361,95 @@ function RoleIndex({
           }}
         />
       )}
-      <RoleTable />
+      <EnhancedTable
+        data-testid="role-datatable"
+        data={roles}
+        isLoading={loading}
+        aria-label="Roles Table"
+        columns={[
+          {
+            id: "name",
+            field: "name",
+            label: "Role",
+            sortable: true,
+            filterable: true,
+            isString: true,
+            template: roleNameTemplate,
+          },
+          {
+            id: "permission",
+            field: "permission",
+            label: "Permission",
+            sortable: true,
+            filterable: true,
+            isString: true,
+          },
+          {
+            id: "description",
+            field: "description",
+            label: "Description",
+            sortable: true,
+            filterable: true,
+            isString: true,
+          },
+          {
+            id: "scope_gardens",
+            field: "scope_gardens",
+            label: "Garden Scope",
+            sortable: true,
+            filterable: true,
+            isString: true,
+          },
+          {
+            id: "scope_namespaces",
+            field: "scope_namespaces",
+            label: "Namespace Scope",
+            sortable: true,
+            filterable: true,
+            isString: true,
+          },
+          {
+            id: "scope_systems",
+            field: "scope_systems",
+            label: "System Scope",
+            sortable: true,
+            filterable: true,
+            isString: true,
+          },
+          {
+            id: "scope_versions",
+            field: "scope_versions",
+            label: "Version Scope",
+            sortable: true,
+            filterable: true,
+            isString: true,
+          },
+          {
+            id: "scope_instances",
+            field: "scope_instances",
+            label: "Instance Scope",
+            sortable: true,
+            filterable: true,
+            isString: true,
+          },
+          {
+            id: "scope_commands",
+            field: "scope_commands",
+            label: "Command Scope",
+            sortable: true,
+            filterable: true,
+            isString: true,
+          },
+          {
+            id: "action",
+            label: "",
+            template: roleButtonTemplate,
+          },
+        ]}
+        header={header}
+        defaultOrderBy="name"
+        defaultOrder="desc"
+      />
     </div>
   );
 }
