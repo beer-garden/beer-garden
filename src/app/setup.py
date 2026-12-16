@@ -50,12 +50,7 @@ setup(
         "tornado<7", # Latest 6.5.2
         "urllib3<3", # Latest 2.5.0
         "watchdog<6.1", # Latest 6.0.0
-
-        # Pymongo needs 4.9 for Async features from motor
-        # Pymongo needs mockmongo to fix issue #912 before we can go past
-        # pymongo 4.11
-        "pymongo<4.16", # Latest 4.15.1
-        "mongoengine>=0.29.1", # Latest 0.29.1
+        "pymongo<4.21", # Latest 4.20.3
         
         # YAPCONF drives python-box/ruamel.yaml
         "python-box<8", # Latest 7.3.2

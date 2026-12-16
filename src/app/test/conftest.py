@@ -4,42 +4,62 @@ import os
 import brewtils.test
 import pytest
 from box import Box
-from mongoengine import Document, connect, disconnect_all
-from mongoengine.connection import get_db
+from pymongo import MongoClient
 from testcontainers.mongodb import MongoDbContainer
 
 import beer_garden
 import beer_garden.config as config
-import beer_garden.db.mongo.models
+import beer_garden.db.mongo.schema
 import beer_garden.events
+import beer_garden.router
 
 pytest_plugins = ["brewtils.test.fixtures"]
 
 
-@pytest.fixture(scope="session", autouse=True)
-def mongo_conn():
-    """A MongoDB connection for the duration of the test session."""
+@pytest.fixture(scope="session")
+def mongo_server():
     mongo_version = os.getenv("MONGODB_VERSION", "6.0")
-    with MongoDbContainer(f"mongo:{mongo_version}") as mongo_container:
-        connect(
-            "beer_garden",
-            host=mongo_container.get_connection_url(),
-        )
-        yield
-        disconnect_all()
+
+    # TTL cleanup now runs every 1 second instead of 60
+    with MongoDbContainer(f"mongo:{mongo_version}").with_command(
+        "--setParameter ttlMonitorSleepSecs=1"
+    ) as server:
+        yield server
+
+
+@pytest.fixture(scope="session", autouse=True)
+def mongo_conn(mongo_server):
+    """A MongoDB connection for the duration of the test session."""
+    conn = MongoClient(mongo_server.get_connection_url())
+    beer_garden.db.mongo.api.sync_db = conn["beer_garden"]
+
+    yield
+    beer_garden.db.mongo.api.sync_db = None
+    conn.close()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def disable_router_async():
+    """Disables async router function"""
+    beer_garden.router.async_functions = {}
 
 
 @pytest.fixture(scope="function", autouse=True)
 def data_cleanup():
     """Cleanup all data between test modules to ensure each one is independent"""
+    db = beer_garden.db.mongo.api.get_db()
+    for schema in beer_garden.db.mongo.schema.__all__:
+        schema_class = getattr(beer_garden.db.mongo.schema, schema)
+        if isinstance(schema_class, beer_garden.db.mongo.schema.MongoSchema):
+            if schema_class.collection is not None:
+                db.create_collection(schema_class.collection)
     yield
-    db = get_db()
-    db.get_collection("fs.files").drop()
-    db.get_collection("fs.chunks").drop()
-    for model_name in beer_garden.db.mongo.models.__all__:
-        mongo_class = getattr(beer_garden.db.mongo.models, model_name)
-        if isinstance(mongo_class, Document):
-            mongo_class.objects.delete()
+    db["fs.files"].drop()
+    db["fs.chunks"].drop()
+    for schema in beer_garden.db.mongo.schema.__all__:
+        schema_class = getattr(beer_garden.db.mongo.schema, schema)
+        if schema_class.collection is not None:
+            db.drop_collection(schema_class.collection)
 
 
 @pytest.fixture(scope="module")

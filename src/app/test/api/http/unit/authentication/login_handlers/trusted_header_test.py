@@ -9,8 +9,6 @@ from beer_garden import config
 from beer_garden.api.http.authentication.login_handlers.trusted_header import (
     TrustedHeaderLoginHandler,
 )
-from beer_garden.db.mongo.models import Role as DB_Role
-from beer_garden.db.mongo.models import User as DB_User
 from beer_garden.role import create_role
 from beer_garden.user import create_user
 
@@ -58,13 +56,6 @@ def app_config_trusted_handler_missing_group_definition_file(
     monkeypatch.setattr(config, "_CONFIG", app_config_trusted_handler)
 
     yield app_config_trusted_handler
-
-
-@pytest.fixture(autouse=True)
-def drop():
-    yield
-    DB_User.drop_collection()
-    DB_Role.drop_collection()
 
 
 @pytest.fixture

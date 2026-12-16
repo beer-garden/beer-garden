@@ -5,12 +5,15 @@ from uuid import UUID, uuid4
 import jwt
 from brewtils.models import Permissions, User, UserToken
 from brewtils.schema_parser import SchemaParser
-from mongoengine import DoesNotExist
 from tornado.httputil import HTTPServerRequest
 
 from beer_garden import config
 from beer_garden.api.http.authentication.login_handlers import enabled_login_handlers
-from beer_garden.errors import ExpiredTokenException, InvalidTokenException
+from beer_garden.errors import (
+    ExpiredTokenException,
+    InvalidTokenException,
+    NotFoundException,
+)
 from beer_garden.user import (
     create_token,
     delete_token,
@@ -95,7 +98,7 @@ def refresh_token_pair(refresh_token: str) -> dict:
 
     try:
         refresh_token_obj = get_token(uuid=decoded_refresh_token["jti"])
-    except DoesNotExist:
+    except NotFoundException:
         raise ExpiredTokenException
 
     expiration = datetime.fromtimestamp(decoded_refresh_token["exp"], tz=timezone.utc)
@@ -120,7 +123,7 @@ def revoke_token_pair(refresh_token: str) -> None:
     try:
         decoded_refresh_token = decode_token(refresh_token)
         delete_token(get_token(uuid=decoded_refresh_token["jti"]))
-    except (ExpiredTokenException, DoesNotExist):
+    except (ExpiredTokenException, NotFoundException):
         # Since we're trying to revoke the token anyway, do nothing if it was already
         # expired or revoked
         pass
@@ -149,7 +152,7 @@ def get_user_from_token(access_token: dict, revoke_expired=True) -> User:
     if not valid_token:
         try:
             get_user(id=access_token["sub"], include_roles=False)
-        except DoesNotExist:
+        except NotFoundException:
             raise InvalidTokenException
 
         if revoke_expired:

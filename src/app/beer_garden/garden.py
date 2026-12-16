@@ -28,7 +28,6 @@ from brewtils.models import (
     StatusInfo,
     System,
 )
-from mongoengine import DoesNotExist
 from packaging.version import InvalidVersion, parse
 from yapconf.exceptions import (
     YapconfItemNotFound,
@@ -95,11 +94,17 @@ def get_children_garden(garden: Garden, **kwargs) -> Garden:
             if required_field not in kwargs["include_fields"]:
                 kwargs["include_fields"].append(required_field)
 
-    kwargs["filter_params"] = {}
+    kwargs["raw_query"] = None
 
     if garden.connection_type == "LOCAL":
-        kwargs["filter_params"]["connection_type__ne"] = "LOCAL"
-        kwargs["filter_params"]["has_parent"] = False
+        kwargs["raw_query"] = db.combine_raw_query(
+            kwargs["raw_query"],
+            {"connection_type": {"$ne": "LOCAL"}},
+        )
+        kwargs["raw_query"] = db.combine_raw_query(
+            kwargs["raw_query"],
+            {"has_parent": False},
+        )
 
         garden.children = db.query(Garden, **kwargs)
         if garden.children:
@@ -108,7 +113,10 @@ def get_children_garden(garden: Garden, **kwargs) -> Garden:
                 child.parent = garden.name
 
     else:
-        kwargs["filter_params"]["parent"] = garden.name
+        kwargs["raw_query"] = db.combine_raw_query(
+            kwargs["raw_query"],
+            {"parent": garden.name},
+        )
         garden.children = db.query(Garden, **kwargs)
 
     if garden.children:
@@ -150,7 +158,7 @@ def get_garden(garden_name: str, **kwargs) -> Garden:
             ):
                 query_values = []
                 for value in values:
-                    if not value.startswith("systems__"):
+                    if not value.startswith("systems."):
                         query_values.append(value)
 
                 if query_values:
@@ -216,11 +224,18 @@ def get_gardens(include_local: bool = True, **kwargs) -> List[Garden]:
     if include_local:
         gardens = [local_garden(**kwargs)]
 
-    if "filter_params" not in kwargs:
-        kwargs["filter_params"] = {}
+    if "raw_query" not in kwargs:
+        kwargs["raw_query"] = None
 
-    kwargs["filter_params"]["connection_type__ne"] = "LOCAL"
-    kwargs["filter_params"]["has_parent"] = False
+    kwargs["raw_query"] = db.combine_raw_query(
+        kwargs["raw_query"],
+        {"connection_type": {"$ne": "LOCAL"}},
+    )
+
+    kwargs["raw_query"] = db.combine_raw_query(
+        kwargs["raw_query"],
+        {"has_parent": False},
+    )
 
     gardens += db.query(Garden, **kwargs)
 
@@ -236,9 +251,9 @@ def enrich_garden_systems(garden: Garden, **kwargs) -> Garden:
     get_system_kwargs = {}
 
     if garden.name == config.get("garden.name"):
-        get_system_kwargs["filter_params"] = {"local": True}
+        get_system_kwargs["raw_query"] = {"local": True}
     else:
-        get_system_kwargs["filter_params"] = {"garden_name": garden.name}
+        get_system_kwargs["raw_query"] = {"garden_name": garden.name}
 
     # Pass system filters to Systems query
     if kwargs:
@@ -250,8 +265,8 @@ def enrich_garden_systems(garden: Garden, **kwargs) -> Garden:
             ):
                 query_values = []
                 for value in values:
-                    if value.startswith("systems__"):
-                        query_values.append(value.replace("systems__", "", 1))
+                    if value.startswith("systems."):
+                        query_values.append(value.replace("systems.", "", 1))
 
                 if query_values:
                     get_system_kwargs[filter] = query_values
@@ -285,9 +300,9 @@ def local_garden(all_systems: bool = False, **kwargs) -> Garden:
 
     get_system_kwargs = {}
 
-    get_system_kwargs["filter_params"] = {}
+    get_system_kwargs["raw_query"] = None
     if not all_systems:
-        get_system_kwargs["filter_params"]["local"] = True
+        get_system_kwargs["raw_query"] = {"local": True}
 
     # Pass system filters to Systems query
     if kwargs:
@@ -295,8 +310,8 @@ def local_garden(all_systems: bool = False, **kwargs) -> Garden:
             if values and isinstance(values, list) and filter not in get_system_kwargs:
                 query_values = []
                 for value in values:
-                    if value.startswith("systems__"):
-                        query_values.append(value.replace("systems__", "", 1))
+                    if value.startswith("systems."):
+                        query_values.append(value.replace("systems.", "", 1))
 
                 if query_values:
                     get_system_kwargs[filter] = query_values
@@ -399,7 +414,7 @@ def update_receiving_connections(garden: Garden):
             db.from_brewtils(connection) for connection in garden.receiving_connections
         ]
 
-        return db.modify(garden, **updates)
+        return db.modify(garden, **{"$set": updates})
 
     return garden
 
@@ -469,7 +484,7 @@ def update_garden_status(garden_name: str, new_status: str) -> Garden:
 
 def remove_remote_systems(garden: Garden):
     for system in get_systems(
-        filter_params={"garden_name": garden.name}, include_fields=["id", "namespace"]
+        raw_query={"garden_name": garden.name}, include_fields=["id", "namespace"]
     ):
         remove_system(system.id)
 
@@ -538,7 +553,7 @@ def garden_add_system(system: System, garden_name: str) -> Garden:
     """
     try:
         garden = get_garden(garden_name)
-    except DoesNotExist:
+    except NotFoundException:
         raise PluginError(
             f"Garden '{garden_name}' does not exist, unable to map '{str(system)}"
         )
@@ -582,6 +597,10 @@ def clean_garden(garden: Garden):
 
     if garden.connection_type != "LOCAL":
 
+        if garden.parent is None:
+            garden.has_parent = False
+        else:
+            garden.has_parent = True
         # Ensure no configurations are stored locally, if sent
         if garden.has_parent:
             for connection in garden.receiving_connections:
@@ -615,7 +634,7 @@ def update_associated_systems(garden: Garden):
     # namespaces, names and versions
     child_systems_already_known = {}
     for existing_system in get_systems(
-        filter_params={"garden_name": garden.name},
+        raw_query={"garden_name": garden.name},
         include_fields=[
             "namespace",
             "name",
@@ -629,7 +648,7 @@ def update_associated_systems(garden: Garden):
     local_systems = [
         _get_system_triple(system)
         for system in get_systems(
-            filter_params={"local": True},
+            raw_query={"local": True},
             include_fields=["namespace", "name", "version"],
         )
     ]
@@ -703,7 +722,7 @@ def update_associated_systems(garden: Garden):
         remove_system(system_id=bad_system_id)
 
     garden.systems = get_systems(
-        filter_params={"garden_name": garden.name},
+        raw_query={"garden_name": garden.name},
     )
 
     return garden
@@ -719,7 +738,7 @@ def upsert_garden(garden: Garden, skip_connections: bool = True) -> Garden:
     try:
         existing_garden = get_garden(garden.name)
 
-    except DoesNotExist:
+    except NotFoundException:
         existing_garden = None
 
     del garden.children
@@ -978,7 +997,7 @@ def load_garden_config(garden: Garden = None, garden_name: str = None):
     for connection in garden.receiving_connections:
         updates["receiving_connections"].append(db.from_brewtils(connection))
 
-    return db.modify(garden, **updates)
+    return db.modify(garden, **{"$set": updates})
 
 
 def rescan(sync_gardens: bool = False):
@@ -1116,9 +1135,9 @@ def publish_local_garden_to_api():
     local_garden = get_garden(
         config.get("garden.name"),
         exclude_fields=[
-            "systems__instances__status_info",
-            "receiving_connections__status_info",
-            "publishing_connections__status_info",
+            "systems.instances.status_info",
+            "receiving_connections.status_info",
+            "publishing_connections.status_info",
         ],
     )
     publish(
@@ -1227,7 +1246,7 @@ def handle_event(event):
         if "entry_point_type" in event.metadata:
             children = db.query(
                 Garden,
-                filter_params={"connection_type__ne": "LOCAL", "has_parent": False},
+                raw_query={"connection_type": {"$ne": "LOCAL"}, "has_parent": False},
                 include_fields=["receiving_connections", "name"],
             )
 
@@ -1273,7 +1292,7 @@ def handle_event(event):
                                 f"Unable to find {db_child.name} in Garden sync"
                             )
                             remove_garden(garden=db_child)
-                except DoesNotExist:
+                except NotFoundException:
                     pass
 
             upsert_garden(event.payload)

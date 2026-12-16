@@ -30,14 +30,10 @@ from brewtils.models import (
     RequestTemplate,
     System,
 )
-from brewtils.schema_parser import SchemaParser
 from brewtils.stoppable_thread import StoppableThread
-from mongoengine import DoesNotExist
-from mongoengine.fields import ObjectIdField
 
 import beer_garden.config as config
 import beer_garden.db.api as db
-import beer_garden.db.mongo.async_api as async_api
 import beer_garden.local_plugins.manager as lpm
 import beer_garden.queue.api as queue
 import beer_garden.requests as requests
@@ -81,26 +77,28 @@ def initialize(
 
     queue_spec = queue.create(instance, system)
 
+    instance.status = "INITIALIZING"
     instance.status_info.set_status_heartbeat(
         instance.status, max_history=config.get("plugin.status_history")
     )
 
-    system = db.modify(
-        system,
-        query={"instances__name": instance.name},
-        **{
-            "set__instances__S__status": "INITIALIZING",
-            "set__instances__S__status_info": instance.status_info,
-            "set__instances__S__metadata__runner_id": runner_id,
-            "set__instances__S__queue_type": queue_spec["queue_type"],
-            "set__instances__S__queue_info": queue_spec["queue_info"],
-        },
+    if instance.metadata is None:
+        instance.metadata = {}
+    instance.metadata |= {"runner_id": runner_id}
+    instance.queue_info = queue_spec.get("queue_info", {})
+    instance.queue_type = queue_spec["queue_type"]
+
+    db.modify(
+        System,
+        query={"instances.id": instance_id},
+        reload_model=False,
+        **{"$set": {"instances.$": instance}},
     )
 
     if runner_id:
         lpm.map_runner_to_instance(runner_id, instance.id)
 
-    return system.get_instance_by_name(instance.name)
+    return instance
 
 
 @publish_event(Events.INSTANCE_STARTED)
@@ -249,10 +247,8 @@ def update(
 
     logger.debug(f"Updating instance {system}[{instance}]")
 
-    updates = {}
-
     if new_status:
-        updates["set__instances__S__status"] = new_status
+        instance.status = new_status
 
         if new_status == "STOPPED":
             lpm.update(instance_id=instance_id, restart=False, stopped=True)
@@ -262,16 +258,16 @@ def update(
             instance.status, max_history=config.get("plugin.status_history")
         )
 
-        updates["set__instances__S__status_info"] = instance.status_info
-
     if metadata:
         metadata_update = dict(instance.metadata)
         metadata_update.update(metadata)
-        updates["set__instances__S__metadata"] = metadata_update
 
-    system = db.modify(system, query={"instances__name": instance.name}, **updates)
-
-    instance = system.get_instance_by_name(instance.name)
+    system = db.modify(
+        System,
+        query={"instances.id": instance_id},
+        reload_model=True,
+        **{"$set": {"instances.$": instance}},
+    )
 
     if new_status and system.local:
         publish_status_update(system, instance)
@@ -330,21 +326,12 @@ def heartbeat(
     Returns:
         The updated Instance
     """
-    system, instance = _from_kwargs(
-        system=system, instance=instance, instance_id=instance_id
+
+    instance = update(
+        system=system, instance=instance, instance_id=instance_id, new_status="RUNNING"
     )
 
-    instance.status_info.set_status_heartbeat(
-        instance.status, max_history=config.get("plugin.status_history")
-    )
-
-    system = db.modify(
-        system,
-        query={"instances__name": instance.name},
-        set__instances__S__status_info=instance.status_info,
-    )
-
-    return system.get_instance_by_name(instance.name)
+    return instance
 
 
 def initialize_logging(
@@ -453,40 +440,39 @@ async def update_async(
     Returns:
         The updated Instance
     """
-    query = {"instances._id": ObjectIdField().to_mongo(instance_id)}
-    projection = {"instances.$": 1, "_id": 0}
-    update = {}
-    push = {}
 
+    system, instance = await _from_kwargs_async(
+        system=system, instance=instance, instance_id=instance_id
+    )
+
+    status_change = False
     if new_status:
-        update["instances.$.status"] = new_status
-        update["instances.$.status_info.heartbeat"] = datetime.now(timezone.utc)
-        push["instances.$.status_info.history"] = {
-            "status": new_status,
-            "heartbeat": datetime.now(timezone.utc),
-        }
+
+        status_change = new_status != instance.status
+
+        instance.status = new_status
+
+        instance.status_info.set_status_heartbeat(
+            new_status, max_history=config.get("plugin.status_history")
+        )
 
         if new_status == "STOPPED":
             lpm.update(instance_id=instance_id, restart=False, stopped=True)
 
     if metadata:
         for k, v in metadata.items():
-            update[f"instances.$.metadata.{k}"] = v
+            instance.metadata[k] = v
 
-    instance = await _update_instance_async(
-        query, projection, {"$set": update, "$push": push}
+    system = await db.async_modify(
+        System,
+        query={"instances.id": instance_id},
+        reload_model=True,
+        **{"$set": {"instances.$": instance}},
     )
 
-    if new_status:
-        system = await async_api.query(
-            collection="system",
-            filter={
-                "instances._id": ObjectIdField().to_mongo(instance.id),
-                "local": True,
-            },
-        )
+    if status_change and system.local:
         if system:
-            publish_status_update(SchemaParser.parse_system(system), instance)
+            publish_status_update(system, instance)
 
     return instance
 
@@ -494,84 +480,27 @@ async def update_async(
 async def heartbeat_async(
     instance_id: str = None, instance: Instance = None, system: System = None, **_
 ) -> dict:
-    query = {"instances._id": ObjectIdField().to_mongo(instance_id)}
-    projection = {"instances.$": 1, "_id": 0}
 
-    result = await async_api.query(
-        collection="system", filter=query, projection=projection
+    system, instance = await _from_kwargs_async(
+        system=system, instance=instance, instance_id=instance_id
     )
 
-    instance = result["instances"][0]
-    if "_id" in instance:
-        instance["id"] = str(instance["_id"])
-        del instance["_id"]
-
-    update_time = datetime.now(timezone.utc)
-    history = {
-        "status": "RUNNING",
-        "heartbeat": update_time,
-    }
-    instance["status_info"]["heartbeat"] = update_time
-
-    instance["status_info"]["history"].append(history)
-
-    if config.get("plugin.status_history") > 0 and len(
-        instance["status_info"]["history"]
-    ) + 1 > config.get("plugin.status_history"):
-        instance["status_info"]["history"].pop(0)
-
-        update = {
-            "$set": {
-                "instances.$.status_info.heartbeat": update_time,
-                "instances.$.status_info.history": instance["status_info"]["history"],
-            },
-        }
+    if instance.status not in ["AWAITING_SYSTEM"]:
+        instance = await update_async(
+            instance_id=instance_id,
+            instance=instance,
+            system=system,
+            new_status="RUNNING",
+        )
     else:
-        update = {
-            "$set": {"instances.$.status_info.heartbeat": update_time},
-            "$push": {"instances.$.status_info.history": history},
-        }
-
-    await async_api.update_one(collection="system", filter=query, update=update)
-
-    return SchemaParser.parse_instance(instance)
-
-
-async def _get_instance_async(filter, projection) -> dict:
-    """Helper to get an instance async-style"""
-    result = await async_api.query(
-        collection="system", filter=filter, projection=projection
-    )
-
-    # TODO - This is not the best
-    instance = result["instances"][0]
-    if "_id" in instance:
-        instance["id"] = str(instance["_id"])
-        del instance["_id"]
-
-    if config.get("plugin.status_history") > 0 and len(
-        instance["status_info"]["history"]
-    ) > config.get("plugin.status_history"):
-        return await _update_instance_async(
-            filter,
-            projection,
-            {
-                "$set": {
-                    "instances.$.status_info.history": instance["status_info"][
-                        "history"
-                    ][-1 * config.get("plugin.status_history") :]
-                }
-            },
+        instance = await update_async(
+            instance_id=instance_id,
+            instance=instance,
+            system=system,
+            new_status=instance.status,
         )
 
-    return SchemaParser.parse_instance(instance)
-
-
-async def _update_instance_async(filter, projection, update) -> dict:
-    """Helper to update an instance async-style"""
-    await async_api.update_one(collection="system", filter=filter, update=update)
-
-    return await _get_instance_async(filter, projection)
+    return instance
 
 
 def _from_kwargs(
@@ -590,11 +519,53 @@ def _from_kwargs(
             system = db.query_unique(System, raise_missing=True, id=system_id)
         elif instance:
             system = db.query_unique(
-                System, raise_missing=True, instances__contains=instance
+                System,
+                raise_missing=True,
+                raw_query={"instances": {"$elemMatch": instance}},
             )
         elif instance_id:
             system = db.query_unique(
-                System, raise_missing=True, instances__id=instance_id
+                System, raise_missing=True, raw_query={"instances.id": instance_id}
+            )
+        else:
+            raise NotFoundException("Unable to find System")
+
+    if not instance:
+        if instance_name:
+            instance = system.get_instance_by_name(instance_name)
+        elif instance_id:
+            instance = system.get_instance_by_id(instance_id)
+        else:
+            raise NotFoundException("Unable to find Instance")
+
+    return system, instance
+
+
+async def _from_kwargs_async(
+    system: System = None,
+    instance: Instance = None,
+    system_id: str = None,
+    instance_name: str = None,
+    instance_id: str = None,
+    **_,
+) -> Tuple[System, Instance]:
+    if system and instance:
+        return system, instance
+
+    if not system:
+        if system_id:
+            system = await db.async_query_unique(
+                System, raise_missing=True, id=system_id
+            )
+        elif instance:
+            system = await db.async_query_unique(
+                System,
+                raise_missing=True,
+                raw_query={"instances": {"$elemMatch": instance}},
+            )
+        elif instance_id:
+            system = await db.async_query_unique(
+                System, raise_missing=True, raw_query={"instances.id": instance_id}
             )
         else:
             raise NotFoundException("Unable to find System")
@@ -629,7 +600,7 @@ def handle_event(event: Event) -> None:
                     new_status=event.payload.status,
                     metadata=event.payload.metadata,
                 )
-            except DoesNotExist:
+            except NotFoundException:
                 logger.error(
                     (
                         "Unable to find system matching instance "
@@ -688,7 +659,7 @@ class StatusMonitor(StoppableThread):
         """Update instance status if necessary"""
 
         for system in db.query(
-            System, filter_params={"local": True}, include_fields=["instances"]
+            System, raw_query={"local": True}, include_fields=["instances"]
         ):
             for instance in system.instances:
                 if self.stopped():
@@ -702,8 +673,7 @@ class StatusMonitor(StoppableThread):
                         and datetime.now(timezone.utc) - last_heartbeat >= self.timeout
                     ):
                         update(
-                            system=system,
-                            instance=instance,
+                            instance_id=instance.id,
                             new_status="UNRESPONSIVE",
                             update_heartbeat=False,
                         )
@@ -714,8 +684,7 @@ class StatusMonitor(StoppableThread):
                         and datetime.now(timezone.utc) - last_heartbeat < self.timeout
                     ):
                         update(
-                            system=system,
-                            instance=instance,
+                            instance_id=instance.id,
                             new_status="RUNNING",
                             update_heartbeat=False,
                         )

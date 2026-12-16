@@ -1,7 +1,5 @@
 # -*- coding: utf-8 -*-
-from brewtils.models import Event
-
-from beer_garden.db.mongo.models import Request
+from brewtils.models import Event, Request
 
 
 class TestSendEventToParent(object):

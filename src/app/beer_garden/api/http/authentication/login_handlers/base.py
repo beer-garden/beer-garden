@@ -1,9 +1,8 @@
 from abc import ABC, abstractmethod
 from typing import Optional
 
+from brewtils.models import User
 from tornado.httputil import HTTPServerRequest
-
-from beer_garden.db.mongo.models import User
 
 
 class BaseLoginHandler(ABC):

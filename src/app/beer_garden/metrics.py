@@ -100,7 +100,7 @@ def request_latency(start_time):
 
 def initialize_counts():
     requests = db.query(
-        Request, filter_params={"status__in": ["CREATED", "IN_PROGRESS"]}
+        Request, raw_query={"status": {"$in": ["CREATED", "IN_PROGRESS"]}}
     )
     for request in requests:
         label_args = {

@@ -37,7 +37,7 @@ def get_minimum_gardens():
     for garden in gardens:
         if garden.connection_type == "LOCAL":
             garden.systems = get_systems(
-                filter_params={"local": True}, exclude_fields=["instances.status_info"]
+                raw_query={"local": True}, exclude_fields=["instances.status_info"]
             )
 
     return gardens
@@ -110,7 +110,7 @@ def get_garden_name(system: System) -> str:
         str: Garden Name
     """
     gardens = db.query(
-        Garden, include_fields=["name"], filter_params={"systems__contains": system}
+        Garden, include_fields=["name"], raw_query={"system": {"$elemMatch": system}}
     )
     if gardens and len(gardens) == 1:
         return gardens[0].name
