@@ -8,7 +8,7 @@ import warnings
 from copy import deepcopy
 from typing import List, Optional, Tuple
 
-from apispec import APISpec
+from apispec import APISpec, BasePlugin
 from apispec.ext.marshmallow import MarshmallowPlugin
 from apispec_webframeworks.tornado import TornadoPlugin
 from brewtils.models import Event, Events
@@ -335,6 +335,14 @@ def _setup_ssl_context() -> Tuple[Optional[ssl.SSLContext], Optional[ssl.SSLCont
     return server_ssl, client_ssl
 
 
+class IgnoreTracePlugin(BasePlugin):
+    # Required to skip over trace function support added in APISpec 6.10
+
+    def operation_helper(self, path=None, operations=None, **kwargs):
+        if operations and "trace" in operations:
+            operations.pop("trace", None)
+
+
 def _load_swagger(url_specs, title=None):
 
     # Filter out warning because Request Schema self references with the excludes feature
@@ -348,7 +356,7 @@ def _load_swagger(url_specs, title=None):
         title=title,
         version="2.0",
         openapi_version="3.0.0",
-        plugins=(MarshmallowPlugin(), TornadoPlugin()),
+        plugins=(MarshmallowPlugin(), TornadoPlugin(), IgnoreTracePlugin()),
         info=dict(description="Beer Garden API"),
         securityDefinitions={
             "Bearer": {"type": "apiKey", "name": "Authorization", "in": "header"},
