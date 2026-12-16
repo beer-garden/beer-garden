@@ -538,14 +538,16 @@ function SystemCard({
                 >
                   Show Status History
                 </MenuItem>
-                <MenuItem
-                  onClick={() => {
-                    handleInstanceMenuClose();
-                    setPluginFileManagerVisible(true);
-                  }}
-                >
-                  Manage Plugin Files {runnerPath()}
-                </MenuItem>
+                {runnerPath() && (
+                  <MenuItem
+                    onClick={() => {
+                      handleInstanceMenuClose();
+                      setPluginFileManagerVisible(true);
+                    }}
+                  >
+                    Manage Plugin Files {runnerPath()}
+                  </MenuItem>
+                )}
               </>
             )}
           </Menu>
