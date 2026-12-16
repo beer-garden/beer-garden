@@ -216,7 +216,7 @@ class Application(StoppableThread):
             False: the app was stopped before a connection could be verified
         """
         self.logger.debug("Verifying database connection...")
-        # db.create_connection(db_config=config.get("db"))
+
         return self._progressive_backoff(
             partial(db.check_connection, db_config=config.get("db")),
             "Unable to connect to database, is it started?",
@@ -252,7 +252,6 @@ class Application(StoppableThread):
         self.logger.debug("Starting Application...")
 
         self.logger.debug("Setting up database...")
-        # db.create_connection(db_config=config.get("db"))
         db.initial_setup()
 
         self.logger.debug("Starting event manager...")
