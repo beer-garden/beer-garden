@@ -576,7 +576,7 @@ function SystemCard({
           {pluginFileManagerVisible && (
             <PluginFileManager
               config={config}
-              pluginName={runnerPath()}
+              pluginFolder={runnerPath()}
               isVisible={pluginFileManagerVisible}
               onClose={() => {
                 setPluginFileManagerVisible(false);

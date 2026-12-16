@@ -21,9 +21,9 @@ export const GetRootFolder = async (): Promise<FolderData> => {
 
 export const GetFolder = async (
   path?: string,
-  pluginName?: string,
+  pluginFolder?: string,
 ): Promise<FolderData> => {
-  if (path === undefined && pluginName === undefined) {
+  if (path === undefined && pluginFolder === undefined) {
     return GetRootFolder();
   }
 
@@ -36,7 +36,7 @@ export const GetFolder = async (
     method: "POST",
     body: JSON.stringify({
       path: path,
-      plugin_name: pluginName,
+      plugin_folder: pluginFolder,
     }),
   });
   if (!response.ok) {

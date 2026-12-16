@@ -61,7 +61,7 @@ class PluginDirectoryListAPI(AuthorizationHandler):
         summary: Get a directory specified by path
         requestBody:
           name: body
-          description: path, plugin_name
+          description: path, plugin_folder
           content:
               application/json:
                 schema:
@@ -69,7 +69,7 @@ class PluginDirectoryListAPI(AuthorizationHandler):
                     "path":
                       type: string
                       required: true
-                    "plugin_name":
+                    "plugin_folder":
                       type: string
                       required: true
         responses:
@@ -97,12 +97,12 @@ class PluginDirectoryListAPI(AuthorizationHandler):
 
         args = json_decode(self.request.body)
         path = args.get("path", None)
-        plugin_name = args.get("plugin_name", None)
+        plugin_folder = args.get("plugin_folder", None)
 
         response = await self.process_operation(
             Operation(
                 operation_type="DIRECTORY_READ_FOLDER",
-                args=[path, plugin_name],
+                args=[path, plugin_folder],
             )
         )
 

@@ -123,15 +123,16 @@ def update_folder_file(path: str, name: str, content: str):
     }
 
 
-def get_folder_list(path: Optional[str], plugin_name: Optional[str]):
+def get_folder_list(path: Optional[str], plugin_folder: Optional[str]):
     directory_files = []
 
     root_path = config.get("plugin.local.directory")
     target = Path(root_path)
+    # Use path over plugin_folder if both are set or navigation will break
     if path:
         target = Path(path)
-    if plugin_name:
-        target = Path(os.path.join(root_path, plugin_name))
+    elif plugin_folder:
+        target = Path(os.path.join(root_path, plugin_folder))
 
     with os.scandir(target) as entries:
         for entry in entries:

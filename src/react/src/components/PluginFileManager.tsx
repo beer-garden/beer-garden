@@ -38,13 +38,13 @@ import PluginFileManagerFolderFile from "./PluginFileManagerFolderFile";
 function PluginFileManager({
   config,
   folderPath,
-  pluginName,
+  pluginFolder,
   isVisible = false,
   onClose,
 }: {
   config: Config;
   folderPath?: string;
-  pluginName?: string;
+  pluginFolder?: string;
   isVisible: boolean;
   onClose: () => void;
 }) {
@@ -64,7 +64,7 @@ function PluginFileManager({
 
   const loadFolder = useCallback(() => {
     setLoading(true);
-    GetFolder(path.current, pluginName)
+    GetFolder(path.current, pluginFolder)
       .then((folderData: FolderData) => {
         setFolder(folderData.dir);
         setFiles(folderData.files);
