@@ -1,4 +1,7 @@
-import { faXmark } from "@fortawesome/free-solid-svg-icons";
+import {
+  faExclamationCircle,
+  faXmark,
+} from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   Box,
@@ -12,9 +15,10 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { ChangeEvent, useEffect, useState } from "react";
+import { ChangeEvent, useEffect, useRef, useState } from "react";
 
 import { FolderFile } from "../models/models";
+import { useConfirmDialog } from "../providers/ConfirmDialogProvider";
 import { useSnackbar } from "../providers/SnackbarProvider";
 import {
   CreateFolderFile,
@@ -40,16 +44,70 @@ function PluginFileManagerFolderFile({
   onUpdate: () => void;
 }) {
   const showSnackbar = useSnackbar();
+  const showConfirmDialog = useConfirmDialog();
   const [folderFileName, setFolderFileName] = useState<string>("");
   const [fileContent, setFileContent] = useState<string>("");
+  const [hasChanged, setHasChanged] = useState(false);
+  const contentHashRef = useRef<any>(null);
+  const nameHashRef = useRef<any>(null);
+
+  async function hashText(text: string) {
+    const encoder = new TextEncoder();
+    const data = encoder.encode(text);
+    const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  const validateChanges = () => {
+    if (nameHashRef.current != folderFileName) {
+      setHasChanged(true);
+    } else {
+      hashText(fileContent)
+        .then((hash) => {
+          if (contentHashRef.current != hash) {
+            setHasChanged(true);
+          } else {
+            setHasChanged(false);
+          }
+        })
+        .catch((error) => {
+          console.error("Unable to hash content:", error);
+        });
+    }
+  };
+
+  const handleBlur = () => {
+    validateChanges();
+  };
+
+  useEffect(() => {
+    if (!nameHashRef.current && !contentHashRef.current) return;
+    // Set a timer to trigger after 800ms of inactivity
+    const timeoutId = setTimeout(() => {
+      validateChanges();
+    }, 800);
+
+    // Cancel the timer if activity before 800ms
+    return () => clearTimeout(timeoutId);
+  }, [fileContent, folderFileName]);
 
   const loadFolderFile = () => {
     if (isEdit) {
       GetFolderFile(folderPath)
         .then((folderFile: FolderFile) => {
           setFolderFileName(folderFile.name);
+          nameHashRef.current = folderFile.name;
           if (folderFile.content) {
             setFileContent(folderFile.content);
+            hashText(folderFile.content)
+              .then((hash) => {
+                contentHashRef.current = hash;
+                setHasChanged(false);
+              })
+              .catch((error) => {
+                console.error("Unable to hash content:", error);
+              });
           }
         })
         .catch((error) => {
@@ -69,29 +127,43 @@ function PluginFileManagerFolderFile({
     }
   }, [isVisible]);
 
+  function handleUpdate() {
+    UpdateFolderFile(folderPath, folderFileName, fileContent)
+      .then((newFile: FolderFile) => {
+        showSnackbar({
+          severity: "info",
+          summary: `Updated ${isDir ? "Folder" : "File"}`,
+          detail: `Updated ${isDir ? "Folder" : "File"} ${newFile.name}`,
+          life: 3000,
+        });
+        setFolderFileName("");
+        setFileContent("");
+        onUpdate();
+        onClose();
+      })
+      .catch((error) => {
+        showSnackbar({
+          severity: "error",
+          summary: "Error",
+          detail: `Error updating ${isDir ? "Folder" : "File"}: ${error}`,
+          life: 3000,
+        });
+      });
+  }
+
   function handleSubmit() {
     if (isEdit) {
-      UpdateFolderFile(folderPath, folderFileName, fileContent)
-        .then((newFile: FolderFile) => {
-          showSnackbar({
-            severity: "info",
-            summary: `Updated ${isDir ? "Folder" : "File"}`,
-            detail: `Updated ${isDir ? "Folder" : "File"} ${newFile.name}`,
-            life: 3000,
-          });
-          setFolderFileName("");
-          setFileContent("");
-          onUpdate();
-          onClose();
-        })
-        .catch((error) => {
-          showSnackbar({
-            severity: "error",
-            summary: "Error",
-            detail: `Error updating ${isDir ? "Folder" : "File"}: ${error}`,
-            life: 3000,
-          });
+      if (hasChanged) {
+        showConfirmDialog({
+          accept: () => {
+            handleUpdate();
+          },
+          message: `Are you sure you want to submit ${isDir ? "folder" : "file"} '${folderFileName}'?`,
+          header: "Confirmation",
         });
+      } else {
+        handleUpdate();
+      }
     } else {
       CreateFolderFile(isDir, folderPath, folderFileName, fileContent)
         .then((newFile: FolderFile) => {
@@ -145,13 +217,25 @@ function PluginFileManagerFolderFile({
         </Grid>
       </DialogTitle>
       <DialogContent dividers>
-        <Breadcrumbs sx={{ pb: 1, width: "fit-content" }}>
-          {GetBreadcrumbs(folderPath).map((segment) => (
-            <Typography component="h4" sx={{ fontWeight: "bold" }}>
-              {segment.name}
-            </Typography>
-          ))}
-        </Breadcrumbs>
+        <Grid container>
+          <Grid size="grow">
+            <Breadcrumbs sx={{ pb: 1, width: "fit-content" }}>
+              {GetBreadcrumbs(folderPath).map((segment) => (
+                <Typography component="h4" sx={{ fontWeight: "bold" }}>
+                  {segment.name}
+                </Typography>
+              ))}
+            </Breadcrumbs>
+          </Grid>
+          <Grid>
+            {hasChanged && (
+              <Typography>
+                <FontAwesomeIcon icon={faExclamationCircle} /> Change Detected
+              </Typography>
+            )}
+          </Grid>
+        </Grid>
+
         {/* {alert && (
           <Alert
             sx={{ mb: 1 }}
@@ -193,6 +277,7 @@ function PluginFileManagerFolderFile({
                 onChange={(e: ChangeEvent<HTMLInputElement>) =>
                   setFileContent(e.target.value)
                 }
+                onBlur={handleBlur}
                 slotProps={{
                   htmlInput: {
                     style: {
