@@ -1217,3 +1217,32 @@ jobs:
           sudo mv -f /var/lib/docker/volumes/docker-compose_mongo-data ./docker-compose_mongo-data
           sudo chown -R $USER:$USER ./docker-compose_mongo-data
         
+  DepsCheck:
+    runs-on: ${{ matrix.os }}
+
+    defaults:
+      run:
+        working-directory: ./src/app
+
+    strategy:
+      matrix:
+        python-version: ["3.11"]
+        os: ["ubuntu-latest"]
+
+    name: Deps Check ${{ matrix.os }} - Python ${{ matrix.python-version }}
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Setup python
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install Pip-Tools
+        run: pip install pip-Tools
+
+      - name: Compare Upgraded Dependencies
+        run: |
+          pip-compile --upgrade setup.py
+          git diff --exit-code requirements.txt
+
