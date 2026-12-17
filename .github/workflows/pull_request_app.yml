@@ -1241,8 +1241,9 @@ jobs:
       - name: Install Pip-Tools
         run: pip install pip-Tools
 
+      - name: Upgrade Dependencies
+        run: pip-compile --upgrade setup.py
+
       - name: Compare Upgraded Dependencies
-        run: |
-          pip-compile --upgrade setup.py
-          git diff --exit-code requirements.txt
+        run: git diff --exit-code requirements.txt
 
