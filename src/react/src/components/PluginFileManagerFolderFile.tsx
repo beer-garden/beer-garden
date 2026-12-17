@@ -4,6 +4,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
+  Alert,
   Box,
   Breadcrumbs,
   Dialog,
@@ -48,8 +49,9 @@ function PluginFileManagerFolderFile({
   const [folderFileName, setFolderFileName] = useState<string>("");
   const [fileContent, setFileContent] = useState<string>("");
   const [hasChanged, setHasChanged] = useState(false);
-  const contentHashRef = useRef<any>(null);
-  const nameHashRef = useRef<any>(null);
+  const contentHashRef = useRef<string | null>(null);
+  const nameRef = useRef<string>("");
+  const [alertItem, setAlertItem] = useState<string | undefined>(undefined);
 
   async function hashText(text: string) {
     const encoder = new TextEncoder();
@@ -60,7 +62,11 @@ function PluginFileManagerFolderFile({
   }
 
   const validateChanges = () => {
-    if (nameHashRef.current != folderFileName) {
+    if (folderFileName) {
+      setAlertItem(undefined);
+    }
+
+    if (nameRef.current != folderFileName) {
       setHasChanged(true);
     } else {
       hashText(fileContent)
@@ -82,7 +88,16 @@ function PluginFileManagerFolderFile({
   };
 
   useEffect(() => {
-    if (!nameHashRef.current && !contentHashRef.current) return;
+    if (!contentHashRef.current) {
+      hashText("")
+        .then((hash) => {
+          contentHashRef.current = hash;
+          setHasChanged(false);
+        })
+        .catch((error) => {
+          console.error("Unable to hash content:", error);
+        });
+    }
     // Set a timer to trigger after 800ms of inactivity
     const timeoutId = setTimeout(() => {
       validateChanges();
@@ -97,7 +112,7 @@ function PluginFileManagerFolderFile({
       GetFolderFile(folderPath)
         .then((folderFile: FolderFile) => {
           setFolderFileName(folderFile.name);
-          nameHashRef.current = folderFile.name;
+          nameRef.current = folderFile.name;
           if (folderFile.content) {
             setFileContent(folderFile.content);
             hashText(folderFile.content)
@@ -152,40 +167,44 @@ function PluginFileManagerFolderFile({
   }
 
   function handleSubmit() {
-    if (isEdit) {
-      if (hasChanged) {
-        showConfirmDialog({
-          accept: () => {
-            handleUpdate();
-          },
-          message: `Are you sure you want to submit ${isDir ? "folder" : "file"} '${folderFileName}'?`,
-          header: "Confirmation",
-        });
+    if (folderFileName) {
+      if (isEdit) {
+        if (hasChanged) {
+          showConfirmDialog({
+            accept: () => {
+              handleUpdate();
+            },
+            message: `Are you sure you want to submit ${isDir ? "folder" : "file"} '${folderFileName}'?`,
+            header: "Confirmation",
+          });
+        } else {
+          handleUpdate();
+        }
       } else {
-        handleUpdate();
+        CreateFolderFile(isDir, folderPath, folderFileName, fileContent)
+          .then((newFile: FolderFile) => {
+            showSnackbar({
+              severity: "info",
+              summary: `Created ${isDir ? "Folder" : "File"}`,
+              detail: `Created ${isDir ? "Folder" : "File"} ${newFile.name}`,
+              life: 3000,
+            });
+            setFolderFileName("");
+            setFileContent("");
+            onUpdate();
+            onClose();
+          })
+          .catch((error) => {
+            showSnackbar({
+              severity: "error",
+              summary: "Error",
+              detail: `Error creating ${isDir ? "Folder" : "File"}: ${error}`,
+              life: 3000,
+            });
+          });
       }
     } else {
-      CreateFolderFile(isDir, folderPath, folderFileName, fileContent)
-        .then((newFile: FolderFile) => {
-          showSnackbar({
-            severity: "info",
-            summary: `Created ${isDir ? "Folder" : "File"}`,
-            detail: `Created ${isDir ? "Folder" : "File"} ${newFile.name}`,
-            life: 3000,
-          });
-          setFolderFileName("");
-          setFileContent("");
-          onUpdate();
-          onClose();
-        })
-        .catch((error) => {
-          showSnackbar({
-            severity: "error",
-            summary: "Error",
-            detail: `Error creating ${isDir ? "Folder" : "File"}: ${error}`,
-            life: 3000,
-          });
-        });
+      setAlertItem("Missing required field: Name");
     }
   }
 
@@ -236,15 +255,7 @@ function PluginFileManagerFolderFile({
           </Grid>
         </Grid>
 
-        {/* {alert && (
-          <Alert
-            sx={{ mb: 1 }}
-            severity={alert.severity}
-            onClose={handleDismissAlert}
-          >
-            {alert.detail}
-          </Alert>
-        )} */}
+        {alertItem && <Alert severity="error">{alertItem}</Alert>}
         <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
           <FormLabel sx={{ fontWeight: "bold" }} htmlFor="folderFileName">
             Name
@@ -255,7 +266,6 @@ function PluginFileManagerFolderFile({
             type="text"
             sx={{ mb: 1 }}
             value={folderFileName}
-            // disabled={disabled}
             onChange={(e: ChangeEvent<HTMLInputElement>) =>
               setFolderFileName(e.target.value)
             }
@@ -273,7 +283,6 @@ function PluginFileManagerFolderFile({
                 type="text"
                 sx={{ mb: 1 }}
                 value={fileContent}
-                // disabled={disabled}
                 onChange={(e: ChangeEvent<HTMLInputElement>) =>
                   setFileContent(e.target.value)
                 }
