@@ -3,6 +3,7 @@ import {
   faXmark,
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import Editor, { OnChange, OnMount } from "@monaco-editor/react";
 import {
   Alert,
   Box,
@@ -52,6 +53,7 @@ function PluginFileManagerFolderFile({
   const contentHashRef = useRef<string | null>(null);
   const nameRef = useRef<string>("");
   const [alertItem, setAlertItem] = useState<string | undefined>(undefined);
+  const [language, setLanguage] = useState<string>("plaintext");
 
   async function hashText(text: string) {
     const encoder = new TextEncoder();
@@ -61,9 +63,18 @@ function PluginFileManagerFolderFile({
     return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
   }
 
+  const evalLanguage = (name: string) => {
+    if (name.endsWith(".py")) {
+      setLanguage("python");
+    } else {
+      setLanguage("plaintext");
+    }
+  };
+
   const validateChanges = () => {
     if (folderFileName) {
       setAlertItem(undefined);
+      evalLanguage(folderFileName);
     }
 
     if (nameRef.current != folderFileName) {
@@ -83,8 +94,14 @@ function PluginFileManagerFolderFile({
     }
   };
 
-  const handleBlur = () => {
-    validateChanges();
+  const handleEditorOnChange: OnChange = (value: string | undefined) => {
+    setFileContent(value ?? "");
+  };
+
+  const handleEditorDidMount: OnMount = (editor) => {
+    editor.onDidBlurEditorWidget(() => {
+      validateChanges();
+    });
   };
 
   useEffect(() => {
@@ -112,6 +129,7 @@ function PluginFileManagerFolderFile({
       GetFolderFile(folderPath)
         .then((folderFile: FolderFile) => {
           setFolderFileName(folderFile.name);
+          evalLanguage(folderFile.name);
           nameRef.current = folderFile.name;
           if (folderFile.content) {
             setFileContent(folderFile.content);
@@ -275,28 +293,15 @@ function PluginFileManagerFolderFile({
               <FormLabel sx={{ fontWeight: "bold" }} htmlFor="fileContent">
                 File Contents
               </FormLabel>
-              <TextField
-                multiline
-                fullWidth
-                minRows={10}
-                id="fileContent"
-                type="text"
-                sx={{ mb: 1 }}
-                value={fileContent}
-                onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                  setFileContent(e.target.value)
-                }
-                onBlur={handleBlur}
-                slotProps={{
-                  htmlInput: {
-                    style: {
-                      whitespace: "pre",
-                      overflowX: "auto",
-                      tabSize: 4,
-                    },
-                  },
-                }}
-              />
+              <Box sx={{ border: "1px solid grey" }}>
+                <Editor
+                  height="250px"
+                  language={language}
+                  value={fileContent}
+                  onChange={handleEditorOnChange}
+                  onMount={handleEditorDidMount}
+                />
+              </Box>
             </>
           )}
         </Box>
