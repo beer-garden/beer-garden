@@ -40,6 +40,7 @@ import {
 } from "../services/tour_service";
 import { GetSeverity } from "../services/util_service";
 import InstanceStatusHistoryDialog from "./InstanceStatusHistoryDialog";
+import PluginFileManager from "./PluginFileManager";
 import SystemForceDeleteDialog from "./SystemForceDeleteDialog";
 
 interface SystemCardProps {
@@ -87,6 +88,8 @@ function SystemCard({
   const closeCancelDeleteDialog = () => setCancelDeleteVisible(false);
   const [statusHistoryVisible, setStatusHistoryVisible] = useState(false);
   const closeStatusHistoryDialog = () => setStatusHistoryVisible(false);
+  const [pluginFileManagerVisible, setPluginFileManagerVisible] =
+    useState(false);
 
   const tourUuid = system.id;
   const tourPrefix = "system_summary";
@@ -439,6 +442,14 @@ function SystemCard({
       hasInstanceName: instance.name,
     };
 
+    const runnerPath = () => {
+      for (const runner of associatedRunners) {
+        if (runner.id === instance?.metadata?.runner_id) {
+          return runner.path;
+        }
+      }
+    };
+
     return (
       <div>
         <ButtonGroup>
@@ -527,6 +538,16 @@ function SystemCard({
                 >
                   Show Status History
                 </MenuItem>
+                {runnerPath() && (
+                  <MenuItem
+                    onClick={() => {
+                      handleInstanceMenuClose();
+                      setPluginFileManagerVisible(true);
+                    }}
+                  >
+                    Manage Plugin Files {runnerPath()}
+                  </MenuItem>
+                )}
               </>
             )}
           </Menu>
@@ -554,6 +575,16 @@ function SystemCard({
             isVisible={statusHistoryVisible}
             onClose={closeStatusHistoryDialog}
           />
+          {pluginFileManagerVisible && (
+            <PluginFileManager
+              config={config}
+              pluginFolder={runnerPath()}
+              isVisible={pluginFileManagerVisible}
+              onClose={() => {
+                setPluginFileManagerVisible(false);
+              }}
+            />
+          )}
           <AccessButton
             size="small"
             title={`Admin Tools for ${instance.name} in ${system.namespace}.${system.name}.${system.version}`}
