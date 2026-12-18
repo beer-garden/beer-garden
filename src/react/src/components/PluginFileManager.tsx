@@ -68,7 +68,15 @@ function PluginFileManager({
     GetFolder(path.current, pluginFolder)
       .then((folderData: FolderData) => {
         setFolder(folderData.dir);
-        setFiles(folderData.files);
+        const sortedFiles = folderData.files.sort((a, b) => {
+          // Sort by isDir first (directories before files)
+          if (a.isDir !== b.isDir) {
+            return a.isDir ? -1 : 1;
+          }
+          // Sort alphabetically by name second
+          return a.name.localeCompare(b.name);
+        });
+        setFiles(sortedFiles);
         setLoading(false);
       })
       .catch((error) => {
@@ -205,33 +213,31 @@ function PluginFileManager({
     return (
       <Box sx={{ display: "flex" }}>
         <ButtonGroup>
-          <>
-            <AccessButton
-              data-testid={`edit-btn-${folderFile.name}`}
-              aria-label={`Edit ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
-              tooltip={`Edit ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
-              onClick={() => handleEditFolderFile(folderFile)}
-            >
-              <FontAwesomeIcon icon={faPencil} />
-            </AccessButton>
-            <AccessButton
-              data-testid={`duplicate-btn-${folderFile.name}`}
-              aria-label={`Duplicate ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
-              tooltip={`Duplicate ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
-              onClick={() => handleDuplicateFolderFile(folderFile)}
-            >
-              <FontAwesomeIcon icon={faClone} />
-            </AccessButton>
-            <AccessButton
-              data-testid={`delete-btn-${folderFile.name}`}
-              aria-label={`Delete ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
-              tooltip={`Delete ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
-              onClick={() => handleDeleteFolderFile(folderFile)}
-              color="warning"
-            >
-              <FontAwesomeIcon icon={faTrashCan} />
-            </AccessButton>
-          </>
+          <AccessButton
+            data-testid={`edit-btn-${folderFile.name}`}
+            aria-label={`Edit ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
+            tooltip={`Edit ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
+            onClick={() => handleEditFolderFile(folderFile)}
+          >
+            <FontAwesomeIcon icon={faPencil} />
+          </AccessButton>
+          <AccessButton
+            data-testid={`duplicate-btn-${folderFile.name}`}
+            aria-label={`Duplicate ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
+            tooltip={`Duplicate ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
+            onClick={() => handleDuplicateFolderFile(folderFile)}
+          >
+            <FontAwesomeIcon icon={faClone} />
+          </AccessButton>
+          <AccessButton
+            data-testid={`delete-btn-${folderFile.name}`}
+            aria-label={`Delete ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
+            tooltip={`Delete ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
+            onClick={() => handleDeleteFolderFile(folderFile)}
+            color="warning"
+          >
+            <FontAwesomeIcon icon={faTrashCan} />
+          </AccessButton>
         </ButtonGroup>
       </Box>
     );
@@ -282,10 +288,11 @@ function PluginFileManager({
                 </Link>
               ))}
             </Breadcrumbs>
-            <ButtonGroup sx={{ ml: "auto" }}>
+            <Box sx={{ ml: "auto" }}>
               <AccessButton
                 onClick={() => handleCreateFile()}
                 aria-label="Create File"
+                sx={{ mr: 1 }}
               >
                 <FAIcon icon={faPlus} sx={{ mr: 1 }} /> File
               </AccessButton>
@@ -295,7 +302,7 @@ function PluginFileManager({
               >
                 <FAIcon icon={faPlus} sx={{ mr: 1 }} /> Folder
               </AccessButton>
-            </ButtonGroup>
+            </Box>
           </Stack>
           <div>
             <EnhancedTable
@@ -303,8 +310,6 @@ function PluginFileManager({
               data={files}
               isLoading={loading}
               aria-label="Plugin File Manager Table"
-              defaultOrderBy="name"
-              defaultOrder="asc"
               defaultRowsPerPageOptions={10}
               columns={[
                 {
