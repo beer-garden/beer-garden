@@ -53,7 +53,6 @@ function PluginFileManagerFolderFile({
   const contentHashRef = useRef<string | null>(null);
   const nameRef = useRef<string>("");
   const [alertItem, setAlertItem] = useState<string | undefined>(undefined);
-  const [language, setLanguage] = useState<string>("plaintext");
 
   async function hashText(text: string) {
     const encoder = new TextEncoder();
@@ -63,18 +62,9 @@ function PluginFileManagerFolderFile({
     return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
   }
 
-  const evalLanguage = (name: string) => {
-    if (name.endsWith(".py")) {
-      setLanguage("python");
-    } else {
-      setLanguage("plaintext");
-    }
-  };
-
   const validateChanges = () => {
     if (folderFileName) {
       setAlertItem(undefined);
-      evalLanguage(folderFileName);
     }
 
     if (nameRef.current != folderFileName) {
@@ -129,7 +119,6 @@ function PluginFileManagerFolderFile({
       GetFolderFile(folderPath)
         .then((folderFile: FolderFile) => {
           setFolderFileName(folderFile.name);
-          evalLanguage(folderFile.name);
           nameRef.current = folderFile.name;
           if (folderFile.content) {
             setFileContent(folderFile.content);
@@ -295,8 +284,8 @@ function PluginFileManagerFolderFile({
               </FormLabel>
               <Box sx={{ border: "1px solid grey" }}>
                 <Editor
-                  height="250px"
-                  language={language}
+                  height="50vh"
+                  path={folderFileName}
                   value={fileContent}
                   onChange={handleEditorOnChange}
                   onMount={handleEditorDidMount}
