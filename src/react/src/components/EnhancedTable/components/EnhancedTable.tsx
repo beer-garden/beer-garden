@@ -770,7 +770,7 @@ const EnhancedTable = ({
             rowsPerPageOptions={
               rowsPerPageOptions ?? (pageRecords ? [10, 25, 50, 100] : [])
             }
-            count={dataLength ?? displayDataLength}
+            count={displayFiltered ?? dataLength ?? displayDataLength}
             rowsPerPage={rowsPerPage}
             page={page}
             slotProps={{
