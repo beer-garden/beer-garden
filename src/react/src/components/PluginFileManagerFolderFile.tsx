@@ -1,5 +1,6 @@
 import {
   faExclamationCircle,
+  faRunning,
   faXmark,
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -14,7 +15,9 @@ import {
   DialogTitle,
   FormLabel,
   Grid,
+  Stack,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import { ChangeEvent, useEffect, useRef, useState } from "react";
@@ -27,12 +30,13 @@ import {
   GetFolderFile,
   UpdateFolderFile,
 } from "../services/folder_service";
-import { GetBreadcrumbs } from "../services/util_service";
+import { FAIcon, GetBreadcrumbs } from "../services/util_service";
 import AccessButton from "./AccessButton";
 
 function PluginFileManagerFolderFile({
   isEdit,
   isDir,
+  isRunning,
   folderPath,
   isVisible = false,
   onClose,
@@ -40,6 +44,7 @@ function PluginFileManagerFolderFile({
 }: {
   isEdit: boolean;
   isDir: boolean;
+  isRunning: boolean;
   folderPath: string;
   isVisible: boolean;
   onClose: () => void;
@@ -181,8 +186,8 @@ function PluginFileManagerFolderFile({
             accept: () => {
               handleUpdate();
             },
-            message: `Are you sure you want to submit ${isDir ? "folder" : "file"} '${folderFileName}'?`,
-            header: "Confirmation",
+            message: `${isRunning ? "Change may impact a running plugin. " : ""} Are you sure you want to submit ${isDir ? "folder" : "file"} '${folderFileName}'?`,
+            header: `${isRunning ? "Running Plugin" : "Confirmation"}`,
           });
         } else {
           handleUpdate();
@@ -245,13 +250,20 @@ function PluginFileManagerFolderFile({
       <DialogContent dividers>
         <Grid container>
           <Grid size="grow">
-            <Breadcrumbs sx={{ pb: 1, width: "fit-content" }}>
-              {GetBreadcrumbs(folderPath).map((segment) => (
-                <Typography component="h4" sx={{ fontWeight: "bold" }}>
-                  {segment.name}
-                </Typography>
-              ))}
-            </Breadcrumbs>
+            <Stack direction="row">
+              <Breadcrumbs sx={{ pb: 1, width: "fit-content" }}>
+                {GetBreadcrumbs(folderPath).map((segment) => (
+                  <Typography component="h4" sx={{ fontWeight: "bold" }}>
+                    {segment.name}
+                  </Typography>
+                ))}
+              </Breadcrumbs>
+              {isRunning && (
+                <Tooltip title={"Running Plugin"}>
+                  <FAIcon icon={faRunning} sx={{ ml: 1 }} />
+                </Tooltip>
+              )}
+            </Stack>
           </Grid>
           <Grid>
             {hasChanged && (

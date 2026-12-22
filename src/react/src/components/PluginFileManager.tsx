@@ -5,6 +5,7 @@ import {
   faFolder,
   faPencil,
   faPlus,
+  faRunning,
   faTrashCan,
   faXmark,
 } from "@fortawesome/free-solid-svg-icons";
@@ -19,9 +20,11 @@ import {
   Grid,
   Link,
   Stack,
+  Tooltip,
 } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Runner } from "../models/brewtils-types";
 import { Config, FolderData, FolderFile } from "../models/models";
 import { useConfirmDialog } from "../providers/ConfirmDialogProvider";
 import { useSnackbar } from "../providers/SnackbarProvider";
@@ -31,6 +34,7 @@ import {
   GetFolder,
 } from "../services/folder_service";
 import { checkPermission } from "../services/permission_service";
+import { GetRunnerList } from "../services/runner_service";
 import { FAIcon, GetBreadcrumbs } from "../services/util_service";
 import AccessButton from "./AccessButton";
 import EnhancedTable from "./EnhancedTable/components/EnhancedTable";
@@ -53,6 +57,7 @@ function PluginFileManager({
   const showConfirmDialog = useConfirmDialog();
   const isDir = useRef<boolean>(false);
   const isEdit = useRef<boolean>(false);
+  const isRunning = useRef<boolean>(false);
   const selectedFolderFile = useRef<string>("");
   const [folder, setFolder] = useState<string>("");
   const [files, setFiles] = useState<Array<FolderFile>>([]);
@@ -62,6 +67,90 @@ function PluginFileManager({
     useState<boolean>(false);
 
   const path = useRef<string | undefined>(folderPath);
+
+  const associatedRunnerRef = useRef<Runner[] | undefined>(undefined);
+
+  const RunnersByName = (name: string) => {
+    return associatedRunnerRef.current?.filter((runner) => runner.name == name);
+  };
+
+  const RunnersIncludeName = (name: string) => {
+    const runners = RunnersByName(name);
+    if (runners && runners.length > 0) {
+      return true;
+    }
+    return false;
+  };
+
+  const RunnerStatusCountsName = (name: string) => {
+    const runners = RunnersByName(name);
+    if (runners) {
+      const counts = runners.reduce(
+        (acc, item) => {
+          if (item.stopped) {
+            acc.stopped += 1;
+          } else if (item.dead) {
+            acc.dead += 1;
+          } else {
+            if (item.instance_id) {
+              acc.running += 1;
+            } else {
+              acc.warning += 1;
+            }
+          }
+          return acc;
+        },
+        { running: 0, stopped: 0, warning: 0, dead: 0 },
+      );
+
+      return counts;
+    }
+    return { running: 0, stopped: 0, warning: 0, dead: 0 };
+  };
+
+  const getIsRunning = (path: string) => {
+    const breadcrumbs = GetBreadcrumbs(path);
+    if (breadcrumbs.length > 1) {
+      const counts = RunnerStatusCountsName(breadcrumbs[1].name);
+      if (counts.running > 0 || counts.stopped > 0 || counts.warning > 0) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  const DisplayStatusCountsName = (name: string) => {
+    const counts = RunnerStatusCountsName(name);
+
+    return (
+      <>
+        {(counts.running > 0 || counts.stopped > 0 || counts.warning > 0) && (
+          <Tooltip title={"Running Plugin"}>
+            <FAIcon icon={faRunning} sx={{ ml: 1 }} />
+          </Tooltip>
+        )}
+      </>
+    );
+  };
+
+  const loadRunners = () => {
+    if (associatedRunnerRef.current === undefined) {
+      GetRunnerList()
+        .then((runners) => {
+          associatedRunnerRef.current = runners;
+        })
+        .catch((error) => {
+          console.error("Error loading runners", error);
+          showSnackbar({
+            severity: "error",
+            summary: "Error",
+            detail: `Error loading runners: ${error}`,
+            life: 3000,
+          });
+        });
+    }
+  };
 
   const loadFolder = useCallback(() => {
     setLoading(true);
@@ -93,18 +182,21 @@ function PluginFileManager({
   useEffect(() => {
     if (isVisible) {
       loadFolder();
+      loadRunners();
     }
   }, [isVisible]);
 
   function handleCreateFile() {
     isDir.current = false;
     isEdit.current = false;
+    isRunning.current = false;
     setFolderFileDialogVisible(true);
   }
 
   function handleCreateFolder() {
     isDir.current = true;
     isEdit.current = false;
+    isRunning.current = false;
     setFolderFileDialogVisible(true);
   }
 
@@ -112,6 +204,7 @@ function PluginFileManager({
     isEdit.current = true;
     isDir.current = folderFile.isDir;
     selectedFolderFile.current = folderFile.path;
+    isRunning.current = getIsRunning(folderFile.path);
     setFolderFileDialogVisible(true);
   }
 
@@ -187,6 +280,9 @@ function PluginFileManager({
           >
             {rowData.name}
           </Link>
+          {RunnersIncludeName(rowData.name) &&
+            GetBreadcrumbs(folder).length == 1 &&
+            DisplayStatusCountsName(rowData.name)}
         </span>
       );
     }
@@ -288,6 +384,11 @@ function PluginFileManager({
                 </Link>
               ))}
             </Breadcrumbs>
+            <>
+              {GetBreadcrumbs(folder).map((segment, index) => (
+                <>{index == 1 && DisplayStatusCountsName(segment.name)}</>
+              ))}
+            </>
             <Box sx={{ ml: "auto" }}>
               <AccessButton
                 onClick={() => handleCreateFile()}
@@ -355,6 +456,7 @@ function PluginFileManager({
 
       {folderFileDialogVisible && (
         <PluginFileManagerFolderFile
+          isRunning={isRunning.current}
           isEdit={isEdit.current}
           isDir={isDir.current}
           folderPath={
