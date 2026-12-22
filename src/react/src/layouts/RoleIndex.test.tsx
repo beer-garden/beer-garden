@@ -1,10 +1,4 @@
-import {
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -136,11 +130,9 @@ describe("RoleIndex", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("role-datatable")).toBeInTheDocument();
+      // Add header row
+      expect(screen.getAllByRole("row").length).toBe(mockRoles.length + 1);
     });
-
-    const table = screen.getByRole("table");
-    const allRows = within(table).getAllByRole("row");
-    expect(allRows.length).toBe(mockRoles.length + 1); // Add header row
   });
 
   //Test for row buttons
@@ -155,23 +147,23 @@ describe("RoleIndex", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("role-datatable")).toBeInTheDocument();
+
+      // Non-protected or non-file_generated should show all buttons
+      expect(screen.queryByTestId("delete-btn-test")).toBeInTheDocument();
+      expect(screen.queryByTestId("edit-btn-test")).toBeInTheDocument();
+      expect(screen.queryByTestId("duplicate-btn-test")).toBeInTheDocument();
+
+      // Protected or file_generated should only show duplicate
+      expect(
+        screen.queryByTestId("delete-btn-plugin_admin"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("edit-btn-plugin_admin"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("duplicate-btn-plugin_admin"),
+      ).toBeInTheDocument();
     });
-
-    // Non-protected or non-file_generated should show all buttons
-    const deleteButton1 = screen.queryByTestId("delete-btn-test");
-    expect(deleteButton1).toBeInTheDocument();
-    const editButton1 = screen.queryByTestId("edit-btn-test");
-    expect(editButton1).toBeInTheDocument();
-    const duplicateButton1 = screen.queryByTestId("duplicate-btn-test");
-    expect(duplicateButton1).toBeInTheDocument();
-
-    // Protected or file_generated should only show duplicate
-    const deleteButton = screen.queryByTestId("delete-btn-plugin_admin");
-    expect(deleteButton).not.toBeInTheDocument();
-    const editButton = screen.queryByTestId("edit-btn-plugin_admin");
-    expect(editButton).not.toBeInTheDocument();
-    const duplicateButton = screen.queryByTestId("duplicate-btn-plugin_admin");
-    expect(duplicateButton).toBeInTheDocument();
   });
 
   //Test duplicate
