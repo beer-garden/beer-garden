@@ -542,9 +542,26 @@ const EnhancedTable = ({
       // Accept remote updates
       setPageRecords(dataLength !== undefined && dataLength > 5);
       if (groupBy) {
+        const groupLength = groupByData(flattenByData(getData())).length;
         setDisplayGroupData(groupByData(flattenByData(getData())));
+        setPageRecords(groupLength > 5);
+        setDisplayDataLength(groupLength);
+
+        if (page > 0) {
+          if (groupLength < rowsPerPage * page) {
+            // Move page to last page if original page out of scope
+            setPage(Math.max(0, Math.ceil(groupLength / rowsPerPage) - 1));
+          }
+        }
       } else {
+        setPageRecords(dataLength !== undefined && dataLength > 5);
         setDisplayData(flattenByData(getData()));
+        if (page > 0) {
+          if (dataLength && dataLength < rowsPerPage * page) {
+            // Move page to last page if original page out of scope
+            setPage(Math.max(0, Math.ceil(dataLength / rowsPerPage) - 1));
+          }
+        }
       }
     } else {
       // Local Filter
@@ -553,10 +570,24 @@ const EnhancedTable = ({
         setPageRecords(groupLength > 5);
         setDisplayDataLength(groupLength);
         setDisplayGroupData(filterSortData(getData()));
+
+        if (page > 0) {
+          if (groupLength < rowsPerPage * page) {
+            // Move page to last page if original page out of scope
+            setPage(Math.max(0, Math.ceil(groupLength / rowsPerPage) - 1));
+          }
+        }
       } else {
         setDisplayData(filterSortData(getData()));
         setPageRecords(getData().length > 5);
         setDisplayDataLength(getData().length);
+
+        if (page > 0) {
+          if (getData().length < rowsPerPage * page) {
+            // Move page to last page if original page out of scope
+            setPage(Math.max(0, Math.ceil(getData().length / rowsPerPage) - 1));
+          }
+        }
       }
     }
   }, [data]);
@@ -739,7 +770,7 @@ const EnhancedTable = ({
             rowsPerPageOptions={
               rowsPerPageOptions ?? (pageRecords ? [10, 25, 50, 100] : [])
             }
-            count={dataLength ?? displayDataLength}
+            count={displayFiltered ?? dataLength ?? displayDataLength}
             rowsPerPage={rowsPerPage}
             page={page}
             slotProps={{
