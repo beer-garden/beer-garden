@@ -22,6 +22,7 @@ import {
 } from "@mui/material";
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 
+import { System } from "../models/brewtils-types";
 import { FolderFile } from "../models/models";
 import { useConfirmDialog } from "../providers/ConfirmDialogProvider";
 import { useSnackbar } from "../providers/SnackbarProvider";
@@ -37,6 +38,7 @@ function PluginFileManagerFolderFile({
   isEdit,
   isDir,
   isRunning,
+  associatedSystem,
   folderPath,
   isVisible = false,
   onClose,
@@ -45,6 +47,7 @@ function PluginFileManagerFolderFile({
   isEdit: boolean;
   isDir: boolean;
   isRunning: boolean;
+  associatedSystem: System;
   folderPath: string;
   isVisible: boolean;
   onClose: () => void;
@@ -259,7 +262,9 @@ function PluginFileManagerFolderFile({
                 ))}
               </Breadcrumbs>
               {isRunning && (
-                <Tooltip title={"Running Plugin"}>
+                <Tooltip
+                  title={`Running Plugin ${associatedSystem.namespace} / ${associatedSystem.name} (${associatedSystem.version})`}
+                >
                   <FAIcon icon={faRunning} sx={{ ml: 1 }} />
                 </Tooltip>
               )}

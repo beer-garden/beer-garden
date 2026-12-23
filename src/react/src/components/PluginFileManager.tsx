@@ -25,7 +25,7 @@ import {
 } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Runner } from "../models/brewtils-types";
+import { Runner, System } from "../models/brewtils-types";
 import { Config, FolderData, FolderFile } from "../models/models";
 import { useConfirmDialog } from "../providers/ConfirmDialogProvider";
 import { useSnackbar } from "../providers/SnackbarProvider";
@@ -37,6 +37,7 @@ import {
 } from "../services/folder_service";
 import { checkPermission } from "../services/permission_service";
 import { GetRunnerList } from "../services/runner_service";
+import { GetSystemList } from "../services/system_service";
 import { FAIcon, GetBreadcrumbs } from "../services/util_service";
 import AccessButton from "./AccessButton";
 import EnhancedTable from "./EnhancedTable/components/EnhancedTable";
@@ -60,6 +61,7 @@ function PluginFileManager({
   const isDir = useRef<boolean>(false);
   const isEdit = useRef<boolean>(false);
   const isRunning = useRef<boolean>(false);
+  const associatedSystem = useRef<System | undefined>(undefined);
   const selectedFolderFile = useRef<string>("");
   const [folder, setFolder] = useState<string>("");
   const [files, setFiles] = useState<Array<FolderFile>>([]);
@@ -71,6 +73,7 @@ function PluginFileManager({
   const path = useRef<string | undefined>(folderPath);
 
   const associatedRunnerRef = useRef<Runner[] | undefined>(undefined);
+  const systemsRef = useRef<System[] | undefined>(undefined);
 
   const RunnersByName = (name: string) => {
     return associatedRunnerRef.current?.filter((runner) => runner.name == name);
@@ -110,6 +113,31 @@ function PluginFileManager({
     return { running: 0, stopped: 0, warning: 0, dead: 0 };
   };
 
+  const getAssociatedSystem = (name: string) => {
+    const runners = RunnersByName(name);
+    if (runners) {
+      const matchingSystems = systemsRef.current?.filter((system) =>
+        runners.some((runner) =>
+          system.instances?.some(
+            (systemInstance) => systemInstance.id == runner.instance_id,
+          ),
+        ),
+      );
+      if (matchingSystems && matchingSystems.length == 1) {
+        const matchingSystem = matchingSystems[0];
+        return matchingSystem;
+      }
+    }
+  };
+
+  const getRunningSystem = (path: string) => {
+    const breadcrumbs = GetBreadcrumbs(path);
+    if (breadcrumbs.length > 1) {
+      const name = breadcrumbs[1].name;
+      return getAssociatedSystem(name);
+    }
+  };
+
   const getIsRunning = (path: string) => {
     const breadcrumbs = GetBreadcrumbs(path);
     if (breadcrumbs.length > 1) {
@@ -124,11 +152,14 @@ function PluginFileManager({
 
   const DisplayStatusCountsName = (name: string) => {
     const counts = RunnerStatusCountsName(name);
+    const system = getAssociatedSystem(name);
 
     return (
       <>
         {(counts.running > 0 || counts.stopped > 0 || counts.warning > 0) && (
-          <Tooltip title={"Running Plugin"}>
+          <Tooltip
+            title={`Running Plugin ${system?.namespace} / ${system?.name} (${system?.version})`}
+          >
             <FAIcon icon={faRunning} sx={{ ml: 1 }} />
           </Tooltip>
         )}
@@ -136,11 +167,28 @@ function PluginFileManager({
     );
   };
 
+  const loadSystems = () => {
+    GetSystemList()
+      .then((systems) => {
+        systemsRef.current = systems;
+      })
+      .catch((error) => {
+        console.error("Error loading systems", error);
+        showSnackbar({
+          severity: "error",
+          summary: "Error",
+          detail: `Error loading systems: ${error}`,
+          life: 3000,
+        });
+      });
+  };
+
   const loadRunners = () => {
     if (associatedRunnerRef.current === undefined) {
       GetRunnerList()
         .then((runners) => {
           associatedRunnerRef.current = runners;
+          loadSystems();
         })
         .catch((error) => {
           console.error("Error loading runners", error);
@@ -185,6 +233,7 @@ function PluginFileManager({
     if (isVisible) {
       loadFolder();
       loadRunners();
+      loadSystems();
     }
   }, [isVisible]);
 
@@ -240,6 +289,7 @@ function PluginFileManager({
     isDir.current = folderFile.isDir;
     selectedFolderFile.current = folderFile.path;
     isRunning.current = getIsRunning(folderFile.path);
+    associatedSystem.current = getRunningSystem(folderFile.path);
     setFolderFileDialogVisible(true);
   }
 
@@ -497,6 +547,7 @@ function PluginFileManager({
       {folderFileDialogVisible && (
         <PluginFileManagerFolderFile
           isRunning={isRunning.current}
+          associatedSystem={associatedSystem.current}
           isEdit={isEdit.current}
           isDir={isDir.current}
           folderPath={
