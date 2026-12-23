@@ -46,7 +46,12 @@ from beer_garden.errors import (
     RoutingRequestException,
 )
 from beer_garden.events import publish, publish_event
-from beer_garden.systems import get_systems, remove_system, upsert_system
+from beer_garden.systems import (
+    get_systems,
+    get_systems_async,
+    remove_system,
+    upsert_system,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -87,8 +92,7 @@ def filter_router_result(garden: Garden) -> Garden:
     return filtered_garden
 
 
-def get_children_garden(garden: Garden, **kwargs) -> Garden:
-
+def _get_children_garden_kwargs(garden: Garden, **kwargs):
     if "include_fields" in kwargs and kwargs["include_fields"]:
         for required_field in ["has_parent", "name", "parent"]:
             if required_field not in kwargs["include_fields"]:
@@ -106,18 +110,24 @@ def get_children_garden(garden: Garden, **kwargs) -> Garden:
             {"has_parent": False},
         )
 
-        garden.children = db.query(Garden, **kwargs)
-        if garden.children:
-            for child in garden.children:
-                child.has_parent = True
-                child.parent = garden.name
-
     else:
         kwargs["raw_query"] = db.combine_raw_query(
             kwargs["raw_query"],
             {"parent": garden.name},
         )
-        garden.children = db.query(Garden, **kwargs)
+    return kwargs
+
+
+def get_children_garden(garden: Garden, **kwargs) -> Garden:
+
+    query_kwargs = _get_children_garden_kwargs(garden, **kwargs)
+    garden.children = db.query(Garden, **query_kwargs)
+
+    if garden.connection_type == "LOCAL":
+        if garden.children:
+            for child in garden.children:
+                child.has_parent = True
+                child.parent = garden.name
 
     if garden.children:
         for child in garden.children:
@@ -129,23 +139,28 @@ def get_children_garden(garden: Garden, **kwargs) -> Garden:
     return garden
 
 
-def get_garden(garden_name: str, **kwargs) -> Garden:
-    """Retrieve an individual Garden
+async def get_children_garden_async(garden: Garden, **kwargs) -> Garden:
 
-    Notes: Raw filters do not support filtering systems
+    query_kwargs = _get_children_garden_kwargs(garden, **kwargs)
+    garden.children = await db.query_async(Garden, **query_kwargs)
 
-    Args:
-        garden_name: The name of Garden
+    if garden.connection_type == "LOCAL":
+        if garden.children:
+            for child in garden.children:
+                child.has_parent = True
+                child.parent = garden.name
 
-    Returns:
-        The Garden
+    if garden.children:
+        for child in garden.children:
+            child = await get_children_garden_async(child, **kwargs)
+            child = await enrich_garden_systems_async(child, **kwargs)
+    else:
+        garden.children = []
 
-    """
+    return garden
 
-    if "include_fields" in kwargs and kwargs["include_fields"]:
-        for required_field in ["has_parent", "name", "parent"]:
-            if required_field not in kwargs["include_fields"]:
-                kwargs["include_fields"].append(required_field)
+
+def _get_garden_kwargs(**kwargs):
 
     garden_kwargs = {}
 
@@ -166,40 +181,92 @@ def get_garden(garden_name: str, **kwargs) -> Garden:
             else:
                 garden_kwargs[filter] = values
 
-    if garden_name == config.get("garden.name"):
-        gardens = db.query(Garden, **garden_kwargs)
-        garden = None
-        for db_garden in gardens:
-            if db_garden.name == config.get("garden.name"):
-                garden = db_garden
-            else:
-                if not db_garden.has_parent:
-                    db_garden.has_parent = True
-                    db_garden.parent = config.get("garden.name")
+    return garden_kwargs
 
-            db_garden.children = [
-                child_garden
-                for child_garden in gardens
-                if child_garden.name != db_garden.name
-                and (
-                    (child_garden.has_parent and child_garden.parent == db_garden.name)
-                    or (
-                        not child_garden.has_parent
-                        and db_garden.name == config.get("garden.name")
-                    )
-                )
-            ]
 
-            enrich_garden_systems(db_garden, **kwargs)
+def get_garden(garden_name: str, **kwargs) -> Garden:
+    """Retrieve an individual Garden
 
-        if garden:
-            enrich_garden_systems(garden, **kwargs)
-    else:
-        garden = db.query_unique(Garden, name=garden_name, raise_missing=True, **kwargs)
-        get_children_garden(garden, **kwargs)
-        enrich_garden_systems(garden, **kwargs)
+    Notes: Raw filters do not support filtering systems
+
+    Args:
+        garden_name: The name of Garden
+
+    Returns:
+        The Garden
+
+    """
+
+    if "include_fields" in kwargs and kwargs["include_fields"]:
+        for required_field in ["has_parent", "name", "parent"]:
+            if required_field not in kwargs["include_fields"]:
+                kwargs["include_fields"].append(required_field)
+
+    garden_kwargs = _get_garden_kwargs(**kwargs)
+    garden = db.query_unique(
+        Garden, name=garden_name, raise_missing=True, **garden_kwargs
+    )
+    get_children_garden(garden, **kwargs)
+    enrich_garden_systems(garden, **kwargs)
 
     return garden
+
+
+async def get_garden_async(garden_name: str, **kwargs) -> Garden:
+    """Retrieve an individual Garden
+
+    Notes: Raw filters do not support filtering systems
+
+    Args:
+        garden_name: The name of Garden
+
+    Returns:
+        The Garden
+
+    """
+
+    if "include_fields" in kwargs and kwargs["include_fields"]:
+        for required_field in ["has_parent", "name", "parent"]:
+            if required_field not in kwargs["include_fields"]:
+                kwargs["include_fields"].append(required_field)
+
+    garden_kwargs = _get_garden_kwargs(**kwargs)
+    garden = await db.query_unique_async(
+        Garden, name=garden_name, raise_missing=True, **garden_kwargs
+    )
+    garden = await get_children_garden_async(garden, **kwargs)
+    garden = await enrich_garden_systems_async(garden, **kwargs)
+
+    return garden
+
+
+def _get_gardens_kwargs(include_local: bool = True, **kwargs) -> dict:
+    """Retrieve list of all Gardens kwargs
+
+    Args:
+        include_local: Also include the local garden
+
+    """
+
+    if "include_fields" in kwargs and kwargs["include_fields"]:
+        for required_field in ["has_parent", "name", "parent"]:
+            if required_field not in kwargs["include_fields"]:
+                kwargs["include_fields"].append(required_field)
+
+    if "raw_query" not in kwargs:
+        kwargs["raw_query"] = None
+
+    kwargs["raw_query"] = db.combine_raw_query(
+        kwargs["raw_query"],
+        {"connection_type": {"$ne": "LOCAL"}},
+    )
+
+    kwargs["raw_query"] = db.combine_raw_query(
+        kwargs["raw_query"],
+        {"has_parent": False},
+    )
+
+    return kwargs
 
 
 def get_gardens(include_local: bool = True, **kwargs) -> List[Garden]:
@@ -216,38 +283,49 @@ def get_gardens(include_local: bool = True, **kwargs) -> List[Garden]:
     # there for more detail.
     gardens = []
 
-    if "include_fields" in kwargs and kwargs["include_fields"]:
-        for required_field in ["has_parent", "name", "parent"]:
-            if required_field not in kwargs["include_fields"]:
-                kwargs["include_fields"].append(required_field)
-
     if include_local:
-        gardens = [local_garden(**kwargs)]
+        gardens.append(local_garden(**kwargs))
 
-    if "raw_query" not in kwargs:
-        kwargs["raw_query"] = None
+    query_kwargs = _get_gardens_kwargs(include_local=include_local, **kwargs)
 
-    kwargs["raw_query"] = db.combine_raw_query(
-        kwargs["raw_query"],
-        {"connection_type": {"$ne": "LOCAL"}},
-    )
-
-    kwargs["raw_query"] = db.combine_raw_query(
-        kwargs["raw_query"],
-        {"has_parent": False},
-    )
-
-    gardens += db.query(Garden, **kwargs)
+    gardens += db.query(Garden, **query_kwargs)
 
     for garden in gardens:
-        get_children_garden(garden, **kwargs)
+        get_children_garden(garden, **query_kwargs)
         enrich_garden_systems(garden)
 
     return gardens
 
 
-def enrich_garden_systems(garden: Garden, **kwargs) -> Garden:
+async def get_gardens_async(include_local: bool = True, **kwargs) -> List[Garden]:
+    """Retrieve list of all Gardens
 
+    Args:
+        include_local: Also include the local garden
+
+    Returns:
+        All known gardens
+
+    """
+    # This is necessary for as long as local_garden is still needed. See the notes
+    # there for more detail.
+    gardens = []
+
+    if include_local:
+        gardens.append(await local_garden_async(**kwargs))
+
+    query_kwargs = _get_gardens_kwargs(include_local=include_local, **kwargs)
+
+    gardens += await db.query_async(Garden, **query_kwargs)
+
+    for garden in gardens:
+        garden = await get_children_garden_async(garden, **query_kwargs)
+        garden = await enrich_garden_systems_async(garden)
+
+    return gardens
+
+
+def _enrich_garden_systems_kwargs(garden: Garden, **kwargs):
     get_system_kwargs = {}
 
     if garden.name == config.get("garden.name"):
@@ -271,9 +349,47 @@ def enrich_garden_systems(garden: Garden, **kwargs) -> Garden:
                 if query_values:
                     get_system_kwargs[filter] = query_values
 
+    return get_system_kwargs
+
+
+def enrich_garden_systems(garden: Garden, **kwargs) -> Garden:
+
+    get_system_kwargs = _enrich_garden_systems_kwargs(garden, **kwargs)
+
     garden.systems = get_systems(**get_system_kwargs)
 
     return garden
+
+
+async def enrich_garden_systems_async(garden: Garden, **kwargs) -> Garden:
+
+    get_system_kwargs = _enrich_garden_systems_kwargs(garden, **kwargs)
+
+    garden.systems = await get_systems_async(**get_system_kwargs)
+
+    return garden
+
+
+def _local_garden_system_kwargs(all_systems=False, **kwargs):
+    get_system_kwargs = {}
+
+    get_system_kwargs["raw_query"] = None
+    if not all_systems:
+        get_system_kwargs["raw_query"] = {"local": True}
+
+    # Pass system filters to Systems query
+    if kwargs:
+        for filter, values in kwargs.items():
+            if values and isinstance(values, list) and filter not in get_system_kwargs:
+                query_values = []
+                for value in values:
+                    if value.startswith("systems."):
+                        query_values.append(value.replace("systems.", "", 1))
+
+                if query_values:
+                    get_system_kwargs[filter] = query_values
+
+    return get_system_kwargs
 
 
 def local_garden(all_systems: bool = False, **kwargs) -> Garden:
@@ -298,25 +414,41 @@ def local_garden(all_systems: bool = False, **kwargs) -> Garden:
 
     garden: Garden = db.query_unique(Garden, connection_type="LOCAL", **kwargs)
 
-    get_system_kwargs = {}
-
-    get_system_kwargs["raw_query"] = None
-    if not all_systems:
-        get_system_kwargs["raw_query"] = {"local": True}
-
-    # Pass system filters to Systems query
-    if kwargs:
-        for filter, values in kwargs.items():
-            if values and isinstance(values, list) and filter not in get_system_kwargs:
-                query_values = []
-                for value in values:
-                    if value.startswith("systems."):
-                        query_values.append(value.replace("systems.", "", 1))
-
-                if query_values:
-                    get_system_kwargs[filter] = query_values
+    get_system_kwargs = _local_garden_system_kwargs(all_systems, **kwargs)
 
     garden.systems = get_systems(**get_system_kwargs)
+    garden.version = beer_garden.__version__
+
+    return garden
+
+
+async def local_garden_async(all_systems: bool = False, **kwargs) -> Garden:
+    """Get the local garden definition
+
+    Args:
+        all_systems: If False, only include "local" systems in the garden systems list
+
+    Returns:
+        The local Garden
+    """
+    # This function is still necessary because there are various things that expect
+    # the system information to be embedded in the garden document itself (as opposed
+    # Systems just having a reference to their garden). There is nothing that would
+    # keep a LOCAL garden's embedded list of systems up to date currently, so we instead
+    # build the list of systems at call time. Once the System
+    # relationship has been refactored, the need for this function should go away.
+
+    if "include_fields" in kwargs and kwargs["include_fields"]:
+        if "name" not in kwargs["include_fields"]:
+            kwargs["include_fields"].append("name")
+
+    garden: Garden = await db.query_unique_async(
+        Garden, connection_type="LOCAL", **kwargs
+    )
+
+    get_system_kwargs = _local_garden_system_kwargs(all_systems, **kwargs)
+
+    garden.systems = await get_systems_async(**get_system_kwargs)
     garden.version = beer_garden.__version__
 
     return garden

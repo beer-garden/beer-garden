@@ -635,6 +635,22 @@ def get_request_children(request, max_depth=1, **kwargs):
     return request
 
 
+async def get_request_children_async(request, max_depth=1, **kwargs):
+
+    request.children = await db.query_async(
+        Request, raw_query={"parent_id": request.id}, **kwargs
+    )
+
+    if max_depth != 0:
+        if request.children:
+            for child in request.children:
+                child = await load_request_parameter_and_output_async(child, **kwargs)
+                child = await get_request_children_async(
+                    child, max_depth=(max_depth - 1), **kwargs
+                )
+    return request
+
+
 def get_request_parent(request, max_depth=1, **kwargs):
 
     if request.parent_id and request.parent is None:
@@ -645,6 +661,26 @@ def get_request_parent(request, max_depth=1, **kwargs):
 
     if max_depth != 0 and request.parent:
         request.parent = get_request_parent(
+            request.parent, max_depth=(max_depth - 1), **kwargs
+        )
+
+    return request
+
+
+async def get_request_parent_async(request, max_depth=1, **kwargs):
+
+    if request.parent_id and request.parent is None:
+        request.parent = await db.query_unique_async(
+            Request, id=request.parent_id, **kwargs
+        )
+
+    if request.parent:
+        request.parent = await load_request_parameter_and_output_async(
+            request.parent, **kwargs
+        )
+
+    if max_depth != 0 and request.parent:
+        request.parent = await get_request_parent_async(
             request.parent, max_depth=(max_depth - 1), **kwargs
         )
 
@@ -688,6 +724,50 @@ def get_request(
 
     if parent_depth != 0:
         get_request_parent(request, max_depth=(parent_depth - 1), **kwargs)
+
+    return request
+
+
+async def get_request_async(
+    request_id: str = None,
+    request: Request = None,
+    parent_depth=1,
+    children_depth=1,
+    **kwargs,
+) -> Request:
+    """Retrieve an individual Request
+
+    Args:
+        request_id: The Request ID
+        request: The Request
+        parent_depth: Recursive depth of query parent Requests, -1 is all
+        children_depth: Recursive depth of query children Requests, -1 is all
+
+    Returns:
+        The Request
+
+    """
+    if (
+        parent_depth != 0
+        and "include_fields" in kwargs
+        and "parent_id" not in kwargs["include_fields"]
+    ):
+        kwargs["include_fields"].append("parent_id")
+
+    request = request or await db.query_unique_async(
+        Request, id=request_id, raise_missing=True, **kwargs
+    )
+    request = await load_request_parameter_and_output_async(request, **kwargs)
+
+    if children_depth != 0:
+        request = await get_request_children_async(
+            request, max_depth=(children_depth - 1), **kwargs
+        )
+
+    if parent_depth != 0:
+        request = await get_request_parent_async(
+            request, max_depth=(parent_depth - 1), **kwargs
+        )
 
     return request
 
