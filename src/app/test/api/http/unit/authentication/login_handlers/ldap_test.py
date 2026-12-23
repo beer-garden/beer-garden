@@ -10,8 +10,6 @@ from tornado.httputil import HTTPServerRequest
 
 from beer_garden import config
 from beer_garden.api.http.authentication.login_handlers.ldap import LdapLoginHandler
-from beer_garden.db.mongo.models import Role as DB_Role
-from beer_garden.db.mongo.models import User as DB_User
 from beer_garden.role import create_role
 from beer_garden.user import create_user
 
@@ -352,13 +350,6 @@ def ldap_connection2(ldap_json_group_file):
     mock_connection.strategy.entries_from_json(ldap_json_group_file)
     mock_connection.bind()
     yield mock_connection
-
-
-@pytest.fixture(autouse=True)
-def drop():
-    yield
-    DB_Role.drop_collection()
-    DB_User.drop_collection()
 
 
 @pytest.fixture

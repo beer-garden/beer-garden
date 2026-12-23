@@ -3,7 +3,6 @@ from typing import Type
 
 from brewtils.models import BaseModel as BrewtilsModel
 from brewtils.models import Operation, Permissions, Queue, Role, System, User
-from mongoengine import Document
 
 import beer_garden.config as config
 import beer_garden.db.api as db
@@ -23,8 +22,6 @@ from beer_garden.authorization import (
     RawFilterBuilder,
     check_global_roles,
 )
-
-# from beer_garden.db.mongo.models import User
 from beer_garden.errors import (
     ExpiredTokenException,
     InvalidAuthorizationException,
@@ -94,14 +91,15 @@ class AuthorizationHandler(BaseHandler):
             **kwargs: Used as queryset filter parameters to identify the object
 
         Returns:
-            Document: The requested object, which will be a model class derived from
-              Document
+            BrewtilsModel: The requested object, which will be a model class derived from
+              BrewtilsModel
 
         Raises:
             NotFound: The requested object does not exist
             RequestForbidden: This is raised through the permission verification call
               if the requesting user does not have permissions to the object
         """
+
         if model is Queue:
             if "name" in kwargs:
                 system = db.query_unique(
@@ -124,20 +122,27 @@ class AuthorizationHandler(BaseHandler):
         else:
             # Change to brewtils query
 
-            raw_query = self.rawFilter.build_filter(
-                self.current_user, self.minimum_permission, model
+            if "raw_query" in kwargs:
+                raw_query_kwarg = kwargs.pop("raw_query")
+            else:
+                raw_query_kwarg = None
+
+            raw_query = db.combine_raw_query(
+                raw_query_kwarg,
+                self.rawFilter.build_filter(
+                    self.current_user, self.minimum_permission, model
+                ),
             )
 
-            requested_objects = db.query(
-                model, raw_query=raw_query, filter_params=kwargs
-            )
+            requested_objects = db.query(model, raw_query=raw_query, **kwargs)
+
             if len(requested_objects) > 1:
                 raise NotFound(
                     "Multiple records returned for schema query: "
                     f"{model.schema}, {kwargs}, {raw_query}"
                 )
             elif len(requested_objects) == 0:
-                if len(db.query(model, **kwargs)) > 0:
+                if len(db.query(model, raw_query=raw_query_kwarg, **kwargs)) > 0:
                     raise RequestForbidden
                 else:
                     raise NotFound
@@ -146,12 +151,12 @@ class AuthorizationHandler(BaseHandler):
 
         return requested_objects[0]
 
-    def permissioned_raw_query(self, model: Type[Document]) -> dict:  # Updated
+    def permissioned_raw_query(self, model: BrewtilsModel) -> dict:  # Updated
         """Returns a Raw Query for the provided Document model filtered down to only
         the objects for which the requesting user has the given permission
 
         Args:
-            model: The Document model to be filtered
+            model: The BrewtilsModel model to be filtered
             permission: The required permission that will be used to filter objects
 
         Returns:
@@ -163,17 +168,19 @@ class AuthorizationHandler(BaseHandler):
             self.current_user, self.minimum_permission, model
         )
 
-    def permitted_objects_raw_query(self, model: Type[Document]) -> dict:  # Updated
+    def permitted_objects_raw_query(
+        self, model: Type[BrewtilsModel]
+    ) -> dict:  # Updated
         """Returns a dict that can be used to filter a Raw Query down to the
         objects for which the requesting user has the given permission.
 
         Args:
-            model: The mongoengine Document class against which access will be checked
+            model: The BrewtilsModel against which access will be checked
             permission: The permission that the user must have in order to be permitted
                 access to the object
 
         Returns:
-            dict: A mongoengine Raw Query
+            dict: A pymongo Raw Query
 
         Raises:
             RequestForbidden: The requesting user has access to no objects of the given

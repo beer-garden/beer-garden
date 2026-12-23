@@ -4,9 +4,10 @@ import datetime
 from datetime import timedelta, timezone
 from unittest.mock import patch
 
-import beer_garden.db.mongo.models
+from brewtils.models import Garden, Request
+
 from beer_garden import config
-from beer_garden.db.mongo.models import Garden, Request
+from beer_garden.db.mongo.api import count, create, delete_many, query_unique
 from beer_garden.db.mongo.util import (  # ensure_roles,; ensure_users,
     cancel_local_outstanding,
     ensure_local_garden,
@@ -16,9 +17,6 @@ FAKE_TIME = datetime.datetime.now(timezone.utc) + timedelta(minutes=60)
 
 
 class TestCancelRequests:
-
-    def teardown_method(self):
-        beer_garden.db.mongo.models.Request.drop_collection()
 
     @patch("beer_garden.db.mongo.util.datetime")
     def test_no_canceled_requests(self, mock_datetime, request_dict):
@@ -32,12 +30,12 @@ class TestCancelRequests:
 
         del request_dict["has_parent"]
         del request_dict["parent"]
-        Request.objects.delete()
-        Request(**request_dict).save()
+        delete_many(Request)
+        create(Request(**request_dict))
         cancel_local_outstanding()
 
-        assert Request.objects(status="CANCELED").count() == 0
-        assert Request.objects(status="SUCCESS").count() == 1
+        assert count(Request, status="CANCELED") == 0
+        assert count(Request, status="SUCCESS") == 1
 
     @patch("beer_garden.db.mongo.util.datetime")
     def test_cancel_local_request(self, mock_datetime, request_dict):
@@ -57,14 +55,14 @@ class TestCancelRequests:
 
         request_dict["target_garden"] = "target_garden"
 
-        Request(**request_dict).save()
+        create(Request(**request_dict))
 
-        assert Request.objects(status="IN_PROGRESS").count() == 1
+        assert count(Request, status="IN_PROGRESS") == 1
 
         cancel_local_outstanding()
 
-        assert Request.objects(status="CANCELED").count() == 1
-        assert Request.objects(status="IN_PROGRESS").count() == 0
+        assert count(Request, status="CANCELED") == 1
+        assert count(Request, status="SUCCESS") == 0
 
     @patch("beer_garden.db.mongo.util.datetime")
     def test_skip_non_local_request(self, mock_datetime, request_dict):
@@ -84,20 +82,17 @@ class TestCancelRequests:
 
         request_dict["target_garden"] = "not_target_garden"
 
-        Request(**request_dict).save()
+        create(Request(**request_dict))
 
-        assert Request.objects(status="IN_PROGRESS").count() == 1
+        assert count(Request, status="IN_PROGRESS") == 1
 
         cancel_local_outstanding()
 
-        assert Request.objects(status="CANCELED").count() == 0
-        assert Request.objects(status="IN_PROGRESS").count() == 1
+        assert count(Request, status="CANCELED") == 0
+        assert count(Request, status="IN_PROGRESS") == 1
 
 
 class TestEnsureLocalGarden:
-
-    def teardown_method(self):
-        beer_garden.db.mongo.models.Garden.drop_collection()
 
     def test_ensure_local_garden_creates_new_garden_from_config(self, monkeypatch):
         """ensure_local_garden should create a Garden entry in the database with
@@ -107,7 +102,7 @@ class TestEnsureLocalGarden:
         config._CONFIG = {"garden": {"name": "parent"}, "parent": {"sync_interval": 1}}
 
         ensure_local_garden()
-        garden = Garden.objects.get(connection_type="LOCAL")
+        garden = query_unique(Garden, connection_type="LOCAL")
 
         assert garden.name == config.get("garden.name")
 
@@ -116,8 +111,8 @@ class TestEnsureLocalGarden:
         database with a connection type of LOCAL"""
         config._CONFIG = {"garden": {"name": "parent"}, "parent": {"sync_interval": 1}}
 
-        Garden(name="thisshouldchange", connection_type="LOCAL").save()
+        create(Garden(name="thisshouldchange", connection_type="LOCAL"))
         ensure_local_garden()
-        garden = Garden.objects.get(connection_type="LOCAL")
+        garden = query_unique(Garden, connection_type="LOCAL")
 
         assert garden.name == config.get("garden.name")

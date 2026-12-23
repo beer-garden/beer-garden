@@ -2,11 +2,11 @@
 import json
 
 import pytest
-from brewtils.models import Role, User
+from brewtils.models import Garden, Role, User
 from tornado.httpclient import HTTPError
 
 from beer_garden.api.http.authentication import issue_token_pair
-from beer_garden.db.mongo.models import Garden
+from beer_garden.db.mongo.api import create, delete
 from beer_garden.log import PluginLoggingManager
 from beer_garden.role import create_role, delete_role
 from beer_garden.user import create_user, delete_user
@@ -14,10 +14,10 @@ from beer_garden.user import create_user, delete_user
 
 @pytest.fixture(autouse=True)
 def garden_permitted():
-    garden = Garden(name="garden_permitted", connection_type="LOCAL").save()
+    garden = create(Garden(name="garden_permitted", connection_type="LOCAL"))
 
     yield garden
-    garden.delete()
+    delete(garden)
 
 
 @pytest.fixture

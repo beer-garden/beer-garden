@@ -149,7 +149,8 @@ jobs:
         python-version: ["3.12"]
         os: ["ubuntu-latest"]
         # 8.0 was removed due to kernel issues with 7.x
-        mongodb-version: ["4.2", "5.0", "6.0", "7.0", "8.0.4", "8.2", "9.0", "latest"]
+        # 4.2 was removed due to PyMongo 4.18 dropping support
+        mongodb-version: ["5.0", "6.0", "7.0", "8.0.4", "8.2", "9.0", "latest"]
 
     name: PyTests Python ${{ matrix.python-version }} - Mongodb ${{ matrix.mongodb-version }}
     steps:
@@ -396,7 +397,7 @@ jobs:
         run: sleep 60s
         shell: bash
 
-      - name: Grab logs from Beer-Garden
+      - name: Grab End logs from Beer-Garden
         run: BG='unstable' docker compose logs --tail 100 beer-garden
         working-directory: ./docker/docker-compose
 
@@ -416,6 +417,10 @@ jobs:
         run: BG='unstable' docker compose logs --tail 100 beer-garden
         working-directory: ./docker/docker-compose
 
+      - name: Grab Start logs from Beer-Garden
+        run: BG='unstable' docker compose logs beer-garden 2>&1 | head -n 300
+        working-directory: ./docker/docker-compose
+
       - name: Install Develop Version of Brewtils
         run: pip3 install -e git+https://github.com/beer-garden/brewtils@${{env.brewtils}}#egg=brewtils
 
@@ -423,14 +428,30 @@ jobs:
         run: pip3 install -r requirements.txt
         working-directory: ./test/integration
 
+      - name: Grab Instances from Mongo
+        run: docker exec $(docker ps --filter "name=mongodb" --format "{{.Names}}") mongosh beer_garden_v3 --quiet --eval 'db.system.find({"name":"complex"},{"commands":0}).toArray()'
+
       - name: Test Plugins
         run: python3 -m pytest local_plugins/
         working-directory: ./test/integration
 
-      - name: Grab logs from Beer-Garden
-        if: always()
-        run: BG='unstable' docker compose logs --tail 1000 beer-garden
+      - name: Grab End logs from Beer-Garden
+        if: failure()
+        run: BG='unstable' docker compose logs --tail 100 beer-garden
         working-directory: ./docker/docker-compose
+
+      - name: Grab Start logs from Beer-Garden
+        if: failure()
+        run: BG='unstable' docker compose logs beer-garden 2>&1 | head -n 300
+        working-directory: ./docker/docker-compose
+
+      - name: Grab Instances from Mongo        
+        run: docker exec $(docker ps --filter "name=mongodb" --format "{{.Names}}") mongosh beer_garden_v3 --quiet --eval 'db.system.find({"name":"echo-sleeper"},{"name":1,"instances.status":1,"instances.status_info":1}).toArray()'
+
+      - name: Grab Instances from Mongo 
+        if: failure()       
+        run: docker exec $(docker ps --filter "name=mongodb" --format "{{.Names}}") mongosh beer_garden_v3 --quiet --eval 'db.system.find({"name":"echo-sleeper"},{"name":1,"instances.status":1,"instances.status_info":1}).toArray()'
+
 
       - name: Shutdown Docker Containers
         run: docker compose stop
