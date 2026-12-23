@@ -463,7 +463,7 @@ async def update_async(
         for k, v in metadata.items():
             instance.metadata[k] = v
 
-    system = await db.async_modify(
+    system = await db.modify_async(
         System,
         query={"instances.id": instance_id},
         reload_model=True,
@@ -554,17 +554,17 @@ async def _from_kwargs_async(
 
     if not system:
         if system_id:
-            system = await db.async_query_unique(
+            system = await db.query_unique_async(
                 System, raise_missing=True, id=system_id
             )
         elif instance:
-            system = await db.async_query_unique(
+            system = await db.query_unique_async(
                 System,
                 raise_missing=True,
                 raw_query={"instances": {"$elemMatch": instance}},
             )
         elif instance_id:
-            system = await db.async_query_unique(
+            system = await db.query_unique_async(
                 System, raise_missing=True, raw_query={"instances.id": instance_id}
             )
         else:

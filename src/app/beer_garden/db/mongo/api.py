@@ -35,13 +35,13 @@ def get_db():
     return sync_db
 
 
-def async_get_db():
+def get_db_async():
     if async_db is None:
-        async_create_connection(db_config=config.get("db"))
+        create_connection_async(db_config=config.get("db"))
     return async_db
 
 
-def async_create_connection(db_config: Box = None) -> None:
+def create_connection_async(db_config: Box = None) -> None:
     """Register a database connection
 
     Args:
@@ -85,7 +85,7 @@ def create_connection(db_config: Box = None) -> None:
     sync_db = sync_conn[config.get("name", db_config)]
 
 
-async def async_check_connection(db_config):
+async def check_connection_async(db_config):
     """Check connectivity to the mongo database
 
     Returns:
@@ -292,7 +292,7 @@ def _query_variables(model_class: ModelType, **kwargs):
     return (schema, filter, find_fields, find_kwargs, length)
 
 
-async def async_count(
+async def count_async(
     model_class: ModelType,
     **kwargs,
 ) -> int:
@@ -311,7 +311,7 @@ async def async_count(
 
     schema, filter, *_ = _query_variables(model_class, **kwargs)
 
-    total = await async_get_db()[schema.collection].count_documents(filter)
+    total = await get_db_async()[schema.collection].count_documents(filter)
 
     if total is None:
         return 0
@@ -346,7 +346,7 @@ def count(
     return total
 
 
-async def async_update_one(
+async def update_one_async(
     collection: str | ModelType = None,
     raw_query: dict = None,
     update: dict = None,
@@ -367,10 +367,10 @@ async def async_update_one(
     if not isinstance(collection, str):
         schema = get_collection_schema(collection)
         collection = schema.collection
-    await async_get_db()[collection].update_one(filter=raw_query, update=update)
+    await get_db_async()[collection].update_one(filter=raw_query, update=update)
 
     if reload_model:
-        updated_model = await async_query_unique(collection, raw_query=raw_query)
+        updated_model = await query_unique_async(collection, raw_query=raw_query)
         return updated_model
 
 
@@ -405,7 +405,7 @@ def update_one(
         return query_unique(collection, raw_query=raw_query)
 
 
-async def async_update(update: ModelType) -> Optional[ModelItem]:
+async def update_async(update: ModelType) -> Optional[ModelItem]:
     """Update a single document
 
     Returns:
@@ -450,10 +450,10 @@ def update(update: ModelType) -> Optional[ModelItem]:
     return update
 
 
-async def async_query(model: ModelType, **kwargs):
+async def query_async(model: ModelType, **kwargs):
 
     schema, filter, find_fields, find_kwargs, length = _query_variables(model, **kwargs)
-    cursor = async_get_db()[schema.collection].find(filter, find_fields, **find_kwargs)
+    cursor = get_db_async()[schema.collection].find(filter, find_fields, **find_kwargs)
 
     docs = await cursor.to_list(length=length)
 
@@ -470,7 +470,7 @@ def query(model: ModelType, **kwargs):
     return to_brewtils(docs, schema)
 
 
-async def async_query_unique(model: ModelType, raise_missing=False, **kwargs):
+async def query_unique_async(model: ModelType, raise_missing=False, **kwargs):
     """Query a collection for a unique item
 
     This will search a collection for a single specific item.
@@ -496,7 +496,7 @@ async def async_query_unique(model: ModelType, raise_missing=False, **kwargs):
 
     """
     schema, filter, find_fields, *_ = _query_variables(model, **kwargs)
-    doc = await async_get_db()[schema.collection].find_one(
+    doc = await get_db_async()[schema.collection].find_one(
         filter=filter,
         projection=find_fields,
     )
@@ -545,7 +545,7 @@ def query_unique(model: ModelType, raise_missing=False, **kwargs):
     return to_brewtils(doc, schema)
 
 
-async def async_create(obj: ModelItem) -> ModelItem:
+async def create_async(obj: ModelItem) -> ModelItem:
     """Save a new item to the database
 
     Args:
@@ -559,7 +559,7 @@ async def async_create(obj: ModelItem) -> ModelItem:
     schema = get_collection_schema(obj)
 
     try:
-        result = await async_get_db()[schema.collection].insert_one(
+        result = await get_db_async()[schema.collection].insert_one(
             from_brewtils(obj, schema)
         )
 
@@ -603,7 +603,7 @@ def _modify_updates(**kwargs):
     }
 
 
-async def async_modify(
+async def modify_async(
     obj: ModelItem, query=None, reload_model=True, **kwargs
 ) -> ModelItem:
     """Modify an item in the database
@@ -625,7 +625,7 @@ async def async_modify(
 
     if query is None:
         source_dict = from_brewtils(obj, schema)
-        updated_model = await async_update_one(
+        updated_model = await update_one_async(
             collection=schema.collection,
             raw_query={"_id": source_dict["_id"]},
             update=updates,
@@ -633,7 +633,7 @@ async def async_modify(
         )
     else:
         filter = kwargs_raw_query(**query)
-        updated_model = await async_update_one(
+        updated_model = await update_one_async(
             collection=schema.collection,
             raw_query=filter,
             update=updates,
@@ -681,7 +681,7 @@ def modify(obj: ModelItem, query=None, reload_model=True, **kwargs) -> ModelItem
     return updated_model
 
 
-async def async_delete(obj: ModelItem) -> None:
+async def delete_async(obj: ModelItem) -> None:
     """Delete an item from the database
 
     Args:
@@ -693,7 +693,7 @@ async def async_delete(obj: ModelItem) -> None:
     """
     schema = get_collection_schema(obj)
 
-    await async_get_db()[schema.collection].delete_one({"_id": ObjectId(obj.id)})
+    await get_db_async()[schema.collection].delete_one({"_id": ObjectId(obj.id)})
 
 
 def delete(obj: ModelItem) -> None:
@@ -711,9 +711,9 @@ def delete(obj: ModelItem) -> None:
     get_db()[schema.collection].delete_one({"_id": ObjectId(obj.id)})
 
 
-async def async_delete_many(obj: ModelItem, **kwargs):
+async def delete_async_many(obj: ModelItem, **kwargs):
     schema, filter, *_ = _query_variables(obj, **kwargs)
-    await async_get_db()[schema.collection].delete_many(filter)
+    await get_db_async()[schema.collection].delete_many(filter)
 
 
 def delete_many(obj: ModelItem, **kwargs):
@@ -721,7 +721,7 @@ def delete_many(obj: ModelItem, **kwargs):
     get_db()[schema.collection].delete_many(filter)
 
 
-async def async_reload(obj: ModelItem) -> ModelItem:
+async def reload_async(obj: ModelItem) -> ModelItem:
     """Reload an item from the database
 
     Args:
@@ -732,7 +732,7 @@ async def async_reload(obj: ModelItem) -> ModelItem:
 
     """
 
-    return await async_query_unique(obj, raw_query={"_id": ObjectId(obj.id)})
+    return await query_unique_async(obj, raw_query={"_id": ObjectId(obj.id)})
 
 
 def reload(obj: ModelItem) -> ModelItem:
@@ -749,11 +749,11 @@ def reload(obj: ModelItem) -> ModelItem:
     return query_unique(obj, raw_query={"_id": ObjectId(obj.id)})
 
 
-async def async_distinct(brewtils_clazz: ModelItem, field: str) -> List:
+async def distinct_async(brewtils_clazz: ModelItem, field: str) -> List:
 
     schema = get_collection_schema(brewtils_clazz)
 
-    distinct = await async_get_db()[schema.collection].distinct(field)
+    distinct = await get_db_async()[schema.collection].distinct(field)
     return distinct
 
 
@@ -786,7 +786,7 @@ def _bulk_operations(objs: List[ModelItem]):
     return bulk_operations
 
 
-async def async_bulk_update(objs: List[ModelItem]) -> None:
+async def bulk_update_async(objs: List[ModelItem]) -> None:
     """List of objects to bulk update. These do not invoke custom functions
         like save or update in pymongo models
 
@@ -797,7 +797,7 @@ async def async_bulk_update(objs: List[ModelItem]) -> None:
 
     if bulk_operations:
         for bulk_op in bulk_operations:
-            await async_get_db()[bulk_op].bulk_write(
+            await get_db_async()[bulk_op].bulk_write(
                 bulk_operations[bulk_op], ordered=False
             )
 
@@ -816,8 +816,8 @@ def bulk_update(objs: List[ModelItem]) -> None:
             get_db()[bulk_op].bulk_write(bulk_operations[bulk_op], ordered=False)
 
 
-async def async_gridfs_read(filter: dict, load_json=True):
-    fs = AsyncGridFSBucket(async_get_db())
+async def gridfs_read_async(filter: dict, load_json=True):
+    fs = AsyncGridFSBucket(get_db_async())
     file_doc = await anext(fs.fin(filter, limit=1), None)
 
     if file_doc:
@@ -842,8 +842,8 @@ def gridfs_read(filter: dict, load_json=True):
     return None
 
 
-async def async_gridfs_exists(filter: dict) -> bool:
-    fs = AsyncGridFSBucket(async_get_db())
+async def gridfs_exists_async(filter: dict) -> bool:
+    fs = AsyncGridFSBucket(get_db_async())
     cursor = fs.find(filter, limit=1)
 
     async for _ in cursor:
@@ -860,9 +860,9 @@ def gridfs_exists(filter: dict) -> bool:
     return False
 
 
-async def async_gridfs_create(model: dict, **kwargs) -> str:
+async def gridfs_create_async(model: dict, **kwargs) -> str:
 
-    file_id = await async_gridfs_put(
+    file_id = await gridfs_put_async(
         json.dumps(model).encode("utf-8"), encoding="utf-8", **kwargs
     )
 
@@ -876,13 +876,13 @@ def gridfs_create(model: dict, **kwargs) -> str:
     return file_id
 
 
-async def async_gridfs_put(content, **kwargs) -> str:
-    fs = AsyncGridFSBucket(async_get_db())
+async def gridfs_put_async(content, **kwargs) -> str:
+    fs = AsyncGridFSBucket(get_db_async())
 
     file_id = await fs.upload_from_stream("", content)
 
     if kwargs:
-        await async_gridfs_update_metadata({"_id": file_id}, kwargs)
+        await gridfs_update_metadata_async({"_id": file_id}, kwargs)
 
     return file_id
 
@@ -898,13 +898,13 @@ def gridfs_put(content, **kwargs) -> str:
     return file_id
 
 
-async def async_gridfs_update_metadata(filter: dict, metadata_updates: dict):
+async def gridfs_update_metadata_async(filter: dict, metadata_updates: dict):
 
-    await async_get_db()["fs.files"].update_one(
+    await get_db_async()["fs.files"].update_one(
         filter,
         {"$set": metadata_updates},
     )
-    await async_get_db()["fs.chunks"].update_many(
+    await get_db_async()["fs.chunks"].update_many(
         filter,
         {"$set": metadata_updates},
     )
@@ -922,9 +922,9 @@ def gridfs_update_metadata(filter: dict, metadata_updates: dict):
     )
 
 
-async def async_gridfs_delete(filter: dict):
-    await async_get_db()["fs.files"].delete_many(filter)
-    await async_get_db()["fs.chunks"].delete_many(filter)
+async def gridfs_delete_async(filter: dict):
+    await get_db_async()["fs.files"].delete_many(filter)
+    await get_db_async()["fs.chunks"].delete_many(filter)
 
 
 def gridfs_delete(filter: dict):

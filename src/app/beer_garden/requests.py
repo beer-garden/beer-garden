@@ -709,7 +709,7 @@ def get_requests(**kwargs) -> List[Request]:
     return requests
 
 
-async def async_get_requests(**kwargs) -> List[Request]:
+async def get_requests_async(**kwargs) -> List[Request]:
     """Search for Requests
 
     Args:
@@ -720,9 +720,9 @@ async def async_get_requests(**kwargs) -> List[Request]:
 
     """
 
-    requests = await db.async_query(Request, **kwargs)
+    requests = await db.query_async(Request, **kwargs)
     for request in requests:
-        request = await async_load_request_parameter_and_output(request, **kwargs)
+        request = await load_request_parameter_and_output_async(request, **kwargs)
 
     return requests
 
@@ -1211,7 +1211,7 @@ def _update_raw_file_references(request: Request):
                 update_associated_raw_file(param_value["id"], request)
 
 
-async def async_load_request_parameter_and_output(request: Request, **kwargs):
+async def load_request_parameter_and_output_async(request: Request, **kwargs):
 
     skip_parameters = request.parameters is not None and request.parameters is not {}
     skip_output = (
@@ -1229,14 +1229,14 @@ async def async_load_request_parameter_and_output(request: Request, **kwargs):
         skip_output = skip_output or "output" in kwargs["exclude_fields"]
 
     if not skip_parameters:
-        parameters = await db.async_gridfs_read(
+        parameters = await db.gridfs_read_async(
             {"request_id": request.id, "parameters": True}
         )
         if parameters is not None:
             request.parameters = parameters
 
     if not skip_output:
-        output = await db.async_gridfs_read({"request_id": request.id, "output": True})
+        output = await db.gridfs_read_async({"request_id": request.id, "output": True})
         if output is not None:
             request.output = output
 
