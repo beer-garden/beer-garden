@@ -202,6 +202,7 @@ route_functions = {
     "DIRECTORY_COPY": beer_garden.directory.duplicate_folder_file,
     "DIRECTORY_CREATE": beer_garden.directory.create_folder_file,
     "DIRECTORY_UPDATE": beer_garden.directory.update_folder_file,
+    "DIRECTORY_UPLOAD": beer_garden.directory.upload_file,
 }
 
 # Filter for fields that should not be published outside of Beer Garden

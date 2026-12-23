@@ -360,6 +360,66 @@ class PluginDirectoryDeleteAPI(AuthorizationHandler):
         self.set_status(204)
 
 
+class PluginDirectoryUploadAPI(AuthorizationHandler):
+    async def post(self):
+        """
+        ---
+        summary: Upload a file into same directory specified by path
+        requestBody:
+          name: body
+          description: path
+          content:
+              application/json:
+                schema:
+                  properties:
+                    "path":
+                      type: string
+                      required: true
+                    "file":
+                      type: bytes
+                      required: true
+        responses:
+          201:
+            description: Path has been successfully uploaded
+          404:
+            description: Resource does not exist
+            content:
+              text/plain:
+                schema:
+                  type: 'string'
+                example: Resource does not exist
+          50x:
+            description: Server Exception
+            content:
+              text/plain:
+                schema:
+                  type: 'string'
+                example: Server Exception
+        tags:
+          - Directory
+        """
+        self.minimum_permission = Permissions.GARDEN_ADMIN.name
+        self.verify_user_global_permission()
+
+        path = self.get_body_argument("path")
+        file_info = self.request.files["file"][0]
+
+        response = await self.process_operation(
+            Operation(
+                operation_type="DIRECTORY_UPLOAD",
+                kwargs={
+                    "path": path,
+                    "file_name": file_info["filename"],
+                    "file_bytes": file_info["body"],
+                },
+            )
+        )
+
+        self.set_status(201)
+        self.set_header("Content-Type", "application/json; charset=UTF-8")
+        self.write(response)
+
+
 class PluginDirectoryCopyAPI(AuthorizationHandler):
     async def post(self):
         """

@@ -7,6 +7,7 @@ import {
   faPlus,
   faRunning,
   faTrashCan,
+  faUpload,
   faXmark,
 } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -32,6 +33,7 @@ import {
   CopyFolderFile,
   DeleteFolderFile,
   GetFolder,
+  UploadFile,
 } from "../services/folder_service";
 import { checkPermission } from "../services/permission_service";
 import { GetRunnerList } from "../services/runner_service";
@@ -185,6 +187,39 @@ function PluginFileManager({
       loadRunners();
     }
   }, [isVisible]);
+
+  function handleFileUpload(event: any) {
+    const file = event?.target?.files?.[0];
+
+    if (!file) {
+      showSnackbar({
+        severity: "error",
+        summary: "Error",
+        detail: "No file selected for upload",
+        life: 3000,
+      });
+      return;
+    }
+
+    UploadFile(folder, file)
+      .then((newFile) => {
+        showSnackbar({
+          severity: "info",
+          summary: `Uploaded file`,
+          detail: `Uploaded ${newFile.name}`,
+          life: 3000,
+        });
+        loadFolder();
+      })
+      .catch((error: any) => {
+        showSnackbar({
+          severity: "error",
+          summary: "Error",
+          detail: `Error uploading ${file.name}: ${error}`,
+          life: 3000,
+        });
+      });
+  }
 
   function handleCreateFile() {
     isDir.current = false;
@@ -400,8 +435,13 @@ function PluginFileManager({
               <AccessButton
                 onClick={() => handleCreateFolder()}
                 aria-label="Create Folder"
+                sx={{ mr: 1 }}
               >
                 <FAIcon icon={faPlus} sx={{ mr: 1 }} /> Folder
+              </AccessButton>
+              <AccessButton component="label" role={undefined} tabIndex={-1}>
+                <FAIcon icon={faUpload} sx={{ mr: 1 }} /> Upload
+                <input type="file" hidden onChange={handleFileUpload} />
               </AccessButton>
             </Box>
           </Stack>

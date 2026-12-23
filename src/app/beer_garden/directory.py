@@ -61,6 +61,25 @@ def delete_folder_file(path: str):
             return {"name": str(target)}
 
 
+def upload_file(path: str, file_name: str, file_bytes: bytes):
+    """Upload a file to supplied path"""
+    target = Path(os.path.join(path, file_name))
+
+    # TODO: Should this overwrite existing files?
+
+    # Write bytes
+    with open(target, "wb") as f:
+        f.write(file_bytes)
+
+    return {
+        "name": file_name,
+        "isDir": target.is_dir(),
+        "size": target.stat().st_size,
+        "path": str(target),
+        "modified_timestamp": target.stat().st_mtime,
+    }
+
+
 def duplicate_folder_file(path: str):
     """Duplicate a file or folder giving it a unique name"""
     src = Path(path)

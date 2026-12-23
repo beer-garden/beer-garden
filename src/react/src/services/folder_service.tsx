@@ -2,6 +2,39 @@ import { FolderData, FolderFile } from "../models/models";
 import { GetAuthHeaders } from "./token_service";
 import { GetBaseURL } from "./util_service";
 
+export const UploadFile = async (
+  path: string,
+  selectedFile: File,
+): Promise<FolderFile> => {
+  const headers = GetAuthHeaders();
+  // headers.append("Content-Type", "application/json");
+
+  const formData = new FormData();
+  formData.append("path", path);
+  formData.append("file", selectedFile);
+  console.log(formData);
+
+  const fetch_url = `${GetBaseURL()}/api/vbeta/directory/upload`;
+  const response = await fetch(fetch_url, {
+    headers: headers,
+    method: "POST",
+    body: formData,
+  });
+  if (!response.ok) {
+    // Handle non-OK responses (e.g., 404, 500)
+    let errorMsg = null;
+    try {
+      const errorData = await response.json();
+      errorMsg = errorData.message;
+    } catch (err) {
+      console.error(err);
+    }
+    throw new Error(errorMsg || `HTTP error: Status ${response.status}`);
+  }
+  const data = (await response.json()) as FolderFile;
+  return data;
+};
+
 export const GetRootFolder = async (): Promise<FolderData> => {
   const headers = GetAuthHeaders();
   headers.append("Content-Type", "application/json");
