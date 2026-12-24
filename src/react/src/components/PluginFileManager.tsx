@@ -421,10 +421,6 @@ function PluginFileManager({
     );
   }
 
-  // return (
-
-  // }
-
   return (
     <>
       <Dialog
@@ -515,7 +511,7 @@ function PluginFileManager({
                   label: "Size",
                   sortable: true,
                   filterable: true,
-                  isString: true,
+                  isNumeric: true,
                 },
                 {
                   id: "modified_timestamp",
@@ -523,7 +519,7 @@ function PluginFileManager({
                   label: "Modified",
                   sortable: true,
                   filterable: true,
-                  isString: true,
+                  isDate: true,
                   template: (row) => (
                     <span>
                       {new Date(row.modified_timestamp).toLocaleString()}
