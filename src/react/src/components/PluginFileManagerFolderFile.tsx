@@ -163,6 +163,8 @@ function PluginFileManagerFolderFile({
             life: 3000,
           });
         });
+    } else {
+      setLoading(false);
     }
   };
 
@@ -309,7 +311,7 @@ function PluginFileManagerFolderFile({
                   </Breadcrumbs>
                   {isRunning && (
                     <Tooltip
-                      title={`Running Plugin ${associatedSystem.namespace} / ${associatedSystem.name} (${associatedSystem.version})`}
+                      title={`Running Plugin ${associatedSystem?.namespace} / ${associatedSystem?.name} (${associatedSystem?.version})`}
                     >
                       <FAIcon icon={faRunning} sx={{ ml: 1 }} />
                     </Tooltip>

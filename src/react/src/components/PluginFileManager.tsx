@@ -41,6 +41,7 @@ import {
   CreateUniqueFileFolderName,
   FAIcon,
   GetBreadcrumbs,
+  GetPluginFolderFromPath,
 } from "../services/util_service";
 import AccessButton from "./AccessButton";
 import EnhancedTable from "./EnhancedTable/components/EnhancedTable";
@@ -464,7 +465,7 @@ function PluginFileManager({
             </Breadcrumbs>
             <>
               {GetBreadcrumbs(folder).map((segment, index) => (
-                <>{index == 1 && DisplayStatusCountsName(segment.name)}</>
+                <span key={segment.name}>{index == 1 && DisplayStatusCountsName(segment.name)}</span>
               ))}
             </>
             <Box sx={{ ml: "auto" }}>
@@ -492,6 +493,7 @@ function PluginFileManager({
             <EnhancedTable
               data-testid="plugin-file-manager-datatable"
               data={files}
+              keyField="name"
               isLoading={loading}
               aria-label="Plugin File Manager Table"
               defaultRowsPerPageOptions={10}
