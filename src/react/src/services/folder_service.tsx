@@ -121,7 +121,10 @@ export const DeleteFolderFile = async (path: string): Promise<void> => {
   }
 };
 
-export const CopyFolderFile = async (path: string): Promise<FolderFile> => {
+export const CopyFolderFile = async (
+  path: string,
+  name: string,
+): Promise<FolderFile> => {
   const headers = GetAuthHeaders();
   headers.append("Content-Type", "application/json");
 
@@ -131,6 +134,7 @@ export const CopyFolderFile = async (path: string): Promise<FolderFile> => {
     method: "POST",
     body: JSON.stringify({
       path: path,
+      name: name,
     }),
   });
   if (!response.ok) {

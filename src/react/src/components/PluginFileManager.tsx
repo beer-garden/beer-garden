@@ -30,7 +30,6 @@ import { Config, FolderData, FolderFile } from "../models/models";
 import { useConfirmDialog } from "../providers/ConfirmDialogProvider";
 import { useSnackbar } from "../providers/SnackbarProvider";
 import {
-  CopyFolderFile,
   DeleteFolderFile,
   GetFolder,
   UploadFile,
@@ -38,7 +37,11 @@ import {
 import { checkPermission } from "../services/permission_service";
 import { GetRunnerList } from "../services/runner_service";
 import { GetSystemList } from "../services/system_service";
-import { FAIcon, GetBreadcrumbs } from "../services/util_service";
+import {
+  CreateUniqueFileFolderName,
+  FAIcon,
+  GetBreadcrumbs,
+} from "../services/util_service";
 import AccessButton from "./AccessButton";
 import EnhancedTable from "./EnhancedTable/components/EnhancedTable";
 import PluginFileManagerFolderFile from "./PluginFileManagerFolderFile";
@@ -63,6 +66,7 @@ function PluginFileManager({
   const isRunning = useRef<boolean>(false);
   const associatedSystem = useRef<System | undefined>(undefined);
   const selectedFolderFile = useRef<string>("");
+  const newFolderFileName = useRef<string | undefined>(undefined);
   const [folder, setFolder] = useState<string>("");
   const [files, setFiles] = useState<Array<FolderFile>>([]);
   const [loading, setLoading] = useState(false);
@@ -294,24 +298,17 @@ function PluginFileManager({
   }
 
   function handleDuplicateFolderFile(folderFile: FolderFile) {
-    CopyFolderFile(folderFile.path)
-      .then((newFile) => {
-        showSnackbar({
-          severity: "info",
-          summary: `Copied ${folderFile.isDir ? "Folder" : "File"}`,
-          detail: `Copied ${folderFile.name} to ${newFile.name}`,
-          life: 3000,
-        });
-        loadFolder();
-      })
-      .catch((error: any) => {
-        showSnackbar({
-          severity: "error",
-          summary: "Error",
-          detail: `Error copying ${folderFile.isDir ? "Folder" : "File"}: ${error}`,
-          life: 3000,
-        });
-      });
+    isEdit.current = false;
+    isDir.current = folderFile.isDir;
+
+    const dest = CreateUniqueFileFolderName(
+      files.map((file) => file.name),
+      folderFile.name,
+    );
+
+    selectedFolderFile.current = folderFile.path;
+    newFolderFileName.current = dest;
+    setFolderFileDialogVisible(true);
   }
 
   function handleDeleteFolderFile(folderFile: FolderFile) {
@@ -553,10 +550,12 @@ function PluginFileManager({
           folderPath={
             selectedFolderFile.current ? selectedFolderFile.current : folder
           }
+          newFolderFileName={newFolderFileName.current}
           isVisible={folderFileDialogVisible}
           onClose={() => {
             setFolderFileDialogVisible(false);
             selectedFolderFile.current = "";
+            newFolderFileName.current = undefined;
           }}
           onUpdate={() => loadFolder()}
         />

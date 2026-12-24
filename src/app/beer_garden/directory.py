@@ -80,18 +80,19 @@ def upload_file(path: str, file_name: str, file_bytes: bytes):
     }
 
 
-def duplicate_folder_file(path: str):
-    """Duplicate a file or folder giving it a unique name"""
+def duplicate_folder_file(path: str, name: str):
+    """Duplicate a file or folder giving it the chosen name"""
     src = Path(path)
 
     if not src.exists():
         raise NotFoundError(f"Unable to find file or folder named {src}")
 
-    dest = src
+    orig_dest = src.with_name(name)
+    dest = orig_dest
     counter = 1
 
     while dest.exists():
-        dest = src.with_name(f"{src.stem}_{counter}{src.suffix}")
+        dest = dest.with_name(f"{orig_dest.stem}_{counter}{orig_dest.suffix}")
         counter += 1
 
     if src.is_dir():

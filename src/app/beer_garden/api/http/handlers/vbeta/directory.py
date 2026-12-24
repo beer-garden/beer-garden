@@ -460,12 +460,14 @@ class PluginDirectoryCopyAPI(AuthorizationHandler):
 
         args = json_decode(self.request.body)
         path = args.get("path", None)
+        name = args.get("name", None)
 
         response = await self.process_operation(
             Operation(
                 operation_type="DIRECTORY_COPY",
                 kwargs={
                     "path": path,
+                    "name": name,
                 },
             )
         )

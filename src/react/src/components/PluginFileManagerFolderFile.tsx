@@ -15,6 +15,7 @@ import {
   DialogTitle,
   FormLabel,
   Grid,
+  Skeleton,
   Stack,
   TextField,
   Tooltip,
@@ -27,29 +28,36 @@ import { FolderFile } from "../models/models";
 import { useConfirmDialog } from "../providers/ConfirmDialogProvider";
 import { useSnackbar } from "../providers/SnackbarProvider";
 import {
+  CopyFolderFile,
   CreateFolderFile,
   GetFolderFile,
   UpdateFolderFile,
 } from "../services/folder_service";
-import { FAIcon, GetBreadcrumbs } from "../services/util_service";
+import {
+  FAIcon,
+  GetBreadcrumbs,
+  GetFileNameFromPath,
+} from "../services/util_service";
 import AccessButton from "./AccessButton";
 
 function PluginFileManagerFolderFile({
   isEdit,
   isDir,
   isRunning,
-  associatedSystem,
   folderPath,
   isVisible = false,
+  newFolderFileName,
+  associatedSystem,
   onClose,
   onUpdate,
 }: {
   isEdit: boolean;
   isDir: boolean;
   isRunning: boolean;
-  associatedSystem: System;
   folderPath: string;
   isVisible: boolean;
+  newFolderFileName?: string;
+  associatedSystem?: System;
   onClose: () => void;
   onUpdate: () => void;
 }) {
@@ -61,6 +69,7 @@ function PluginFileManagerFolderFile({
   const contentHashRef = useRef<string | null>(null);
   const nameRef = useRef<string>("");
   const [alertItem, setAlertItem] = useState<string | undefined>(undefined);
+  const [loading, setLoading] = useState<boolean>(true);
 
   async function hashText(text: string) {
     const encoder = new TextEncoder();
@@ -123,7 +132,12 @@ function PluginFileManagerFolderFile({
   }, [fileContent, folderFileName]);
 
   const loadFolderFile = () => {
-    if (isEdit) {
+    if (newFolderFileName) {
+      setFolderFileName(newFolderFileName);
+      nameRef.current = newFolderFileName;
+      setLoading(false);
+    } else if (isEdit) {
+      setLoading(true);
       GetFolderFile(folderPath)
         .then((folderFile: FolderFile) => {
           setFolderFileName(folderFile.name);
@@ -139,6 +153,7 @@ function PluginFileManagerFolderFile({
                 console.error("Unable to hash content:", error);
               });
           }
+          setLoading(false);
         })
         .catch((error) => {
           showSnackbar({
@@ -183,7 +198,30 @@ function PluginFileManagerFolderFile({
 
   function handleSubmit() {
     if (folderFileName) {
-      if (isEdit) {
+      if (newFolderFileName) {
+        const fileName = GetFileNameFromPath(folderPath);
+        CopyFolderFile(folderPath, folderFileName)
+          .then((newFile) => {
+            showSnackbar({
+              severity: "info",
+              summary: `Copied ${isDir ? "Folder" : "File"}`,
+              detail: `Copied ${fileName} to ${newFile.name}`,
+              life: 3000,
+            });
+            setFolderFileName("");
+            setFileContent("");
+            onUpdate();
+            onClose();
+          })
+          .catch((error: any) => {
+            showSnackbar({
+              severity: "error",
+              summary: "Error",
+              detail: `Error copying ${isDir ? "Folder" : "File"}: ${error}`,
+              life: 3000,
+            });
+          });
+      } else if (isEdit) {
         if (hasChanged) {
           showConfirmDialog({
             accept: () => {
@@ -236,7 +274,8 @@ function PluginFileManagerFolderFile({
         <Grid container>
           <Grid size="grow">
             <span>
-              {isEdit ? "Edit" : "Create"} {isDir ? "Folder" : "File"}
+              {newFolderFileName ? "Duplicate" : isEdit ? "Edit" : "Create"}{" "}
+              {isDir ? "Folder" : "File"}
             </span>
           </Grid>
           <Grid>
@@ -251,66 +290,76 @@ function PluginFileManagerFolderFile({
         </Grid>
       </DialogTitle>
       <DialogContent dividers>
-        <Grid container>
-          <Grid size="grow">
-            <Stack direction="row">
-              <Breadcrumbs sx={{ pb: 1, width: "fit-content" }}>
-                {GetBreadcrumbs(folderPath).map((segment) => (
-                  <Typography component="h4" sx={{ fontWeight: "bold" }}>
-                    {segment.name}
+        {loading ? (
+          <>
+            <Skeleton width="100%" height="100px"></Skeleton>
+            <Skeleton width="100%" height="400px"></Skeleton>
+          </>
+        ) : (
+          <>
+            <Grid container>
+              <Grid size="grow">
+                <Stack direction="row">
+                  <Breadcrumbs sx={{ pb: 1, width: "fit-content" }}>
+                    {GetBreadcrumbs(folderPath).map((segment) => (
+                      <Typography component="h4" sx={{ fontWeight: "bold" }}>
+                        {segment.name}
+                      </Typography>
+                    ))}
+                  </Breadcrumbs>
+                  {isRunning && (
+                    <Tooltip
+                      title={`Running Plugin ${associatedSystem.namespace} / ${associatedSystem.name} (${associatedSystem.version})`}
+                    >
+                      <FAIcon icon={faRunning} sx={{ ml: 1 }} />
+                    </Tooltip>
+                  )}
+                </Stack>
+              </Grid>
+              <Grid>
+                {hasChanged && (
+                  <Typography>
+                    <FontAwesomeIcon icon={faExclamationCircle} /> Change
+                    Detected
                   </Typography>
-                ))}
-              </Breadcrumbs>
-              {isRunning && (
-                <Tooltip
-                  title={`Running Plugin ${associatedSystem.namespace} / ${associatedSystem.name} (${associatedSystem.version})`}
-                >
-                  <FAIcon icon={faRunning} sx={{ ml: 1 }} />
-                </Tooltip>
-              )}
-            </Stack>
-          </Grid>
-          <Grid>
-            {hasChanged && (
-              <Typography>
-                <FontAwesomeIcon icon={faExclamationCircle} /> Change Detected
-              </Typography>
-            )}
-          </Grid>
-        </Grid>
+                )}
+              </Grid>
+            </Grid>
 
-        {alertItem && <Alert severity="error">{alertItem}</Alert>}
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-          <FormLabel sx={{ fontWeight: "bold" }} htmlFor="folderFileName">
-            Name
-          </FormLabel>
-          <TextField
-            required
-            id="folderFileName"
-            type="text"
-            sx={{ mb: 1 }}
-            value={folderFileName}
-            onChange={(e: ChangeEvent<HTMLInputElement>) =>
-              setFolderFileName(e.target.value)
-            }
-          />
-          {!isDir && (
-            <>
-              <FormLabel sx={{ fontWeight: "bold" }} htmlFor="fileContent">
-                File Contents
+            {alertItem && <Alert severity="error">{alertItem}</Alert>}
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+              <FormLabel sx={{ fontWeight: "bold" }} htmlFor="folderFileName">
+                Name
               </FormLabel>
-              <Box sx={{ border: "1px solid grey" }}>
-                <Editor
-                  height="50vh"
-                  path={folderFileName}
-                  value={fileContent}
-                  onChange={handleEditorOnChange}
-                  onMount={handleEditorDidMount}
-                />
-              </Box>
-            </>
-          )}
-        </Box>
+              <TextField
+                required
+                id="folderFileName"
+                type="text"
+                sx={{ mb: 1 }}
+                value={folderFileName || newFolderFileName}
+                onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                  setFolderFileName(e.target.value)
+                }
+              />
+              {!isDir && !newFolderFileName && (
+                <>
+                  <FormLabel sx={{ fontWeight: "bold" }} htmlFor="fileContent">
+                    File Contents
+                  </FormLabel>
+                  <Box sx={{ border: "1px solid grey" }}>
+                    <Editor
+                      height="50vh"
+                      path={folderFileName}
+                      value={fileContent}
+                      onChange={handleEditorOnChange}
+                      onMount={handleEditorDidMount}
+                    />
+                  </Box>
+                </>
+              )}
+            </Box>
+          </>
+        )}
       </DialogContent>
       <DialogActions>
         <>
