@@ -373,6 +373,7 @@ function PluginFileManagerFolderFile({
             color="error"
             onClick={handleSubmit}
             label="Submit"
+            permission="GARDEN_ADMIN"
           >
             Submit
           </AccessButton>

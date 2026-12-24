@@ -538,18 +538,25 @@ function SystemCard({
                 >
                   Show Status History
                 </MenuItem>
-                {runnerPath() && (
-                  <MenuItem
-                    onClick={() => {
-                      handleInstanceMenuClose();
-                      setPluginFileManagerVisible(true);
-                    }}
-                  >
-                    Manage Plugin Files {runnerPath()}
-                  </MenuItem>
-                )}
               </>
             )}
+            {checkPermission(config, "GARDEN_ADMIN", {
+              gardenName: system.garden_name,
+              namespace: system.namespace,
+              systemName: system.name,
+              systemVersion: system.version,
+              instanceName: instance.name,
+            } as PermissionCheck) &&
+              runnerPath() && (
+                <MenuItem
+                  onClick={() => {
+                    handleInstanceMenuClose();
+                    setPluginFileManagerVisible(true);
+                  }}
+                >
+                  Manage Plugin Files {runnerPath()}
+                </MenuItem>
+              )}
           </Menu>
           <InstanceShowLogsDialog
             instance={instance}

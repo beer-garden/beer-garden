@@ -41,7 +41,6 @@ import {
   CreateUniqueFileFolderName,
   FAIcon,
   GetBreadcrumbs,
-  GetPluginFolderFromPath,
 } from "../services/util_service";
 import AccessButton from "./AccessButton";
 import EnhancedTable from "./EnhancedTable/components/EnhancedTable";
@@ -397,6 +396,7 @@ function PluginFileManager({
             aria-label={`Edit ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
             tooltip={`Edit ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
             onClick={() => handleEditFolderFile(folderFile)}
+            permission="GARDEN_ADMIN"
           >
             <FontAwesomeIcon icon={faPencil} />
           </AccessButton>
@@ -405,6 +405,7 @@ function PluginFileManager({
             aria-label={`Duplicate ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
             tooltip={`Duplicate ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
             onClick={() => handleDuplicateFolderFile(folderFile)}
+            permission="GARDEN_ADMIN"
           >
             <FontAwesomeIcon icon={faClone} />
           </AccessButton>
@@ -414,6 +415,7 @@ function PluginFileManager({
             tooltip={`Delete ${folderFile.isDir ? "Folder" : "File"} ${folderFile.name}`}
             onClick={() => handleDeleteFolderFile(folderFile)}
             color="warning"
+            permission="GARDEN_ADMIN"
           >
             <FontAwesomeIcon icon={faTrashCan} />
           </AccessButton>
@@ -465,7 +467,9 @@ function PluginFileManager({
             </Breadcrumbs>
             <>
               {GetBreadcrumbs(folder).map((segment, index) => (
-                <span key={segment.name}>{index == 1 && DisplayStatusCountsName(segment.name)}</span>
+                <span key={segment.name}>
+                  {index == 1 && DisplayStatusCountsName(segment.name)}
+                </span>
               ))}
             </>
             <Box sx={{ ml: "auto" }}>
@@ -473,6 +477,7 @@ function PluginFileManager({
                 onClick={() => handleCreateFile()}
                 aria-label="Create File"
                 sx={{ mr: 1 }}
+                permission="GARDEN_ADMIN"
               >
                 <FAIcon icon={faPlus} sx={{ mr: 1 }} /> File
               </AccessButton>
@@ -480,10 +485,16 @@ function PluginFileManager({
                 onClick={() => handleCreateFolder()}
                 aria-label="Create Folder"
                 sx={{ mr: 1 }}
+                permission="GARDEN_ADMIN"
               >
                 <FAIcon icon={faPlus} sx={{ mr: 1 }} /> Folder
               </AccessButton>
-              <AccessButton component="label" role={undefined} tabIndex={-1}>
+              <AccessButton
+                component="label"
+                role={undefined}
+                tabIndex={-1}
+                permission="GARDEN_ADMIN"
+              >
                 <FAIcon icon={faUpload} sx={{ mr: 1 }} /> Upload
                 <input type="file" hidden onChange={handleFileUpload} />
               </AccessButton>
