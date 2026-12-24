@@ -405,7 +405,7 @@ def update_one(
         return query_unique(collection, raw_query=raw_query)
 
 
-async def update_async(update: ModelType) -> Optional[ModelItem]:
+async def update_async(updated_model: ModelType) -> Optional[ModelItem]:
     """Update a single document
 
     Returns:
@@ -413,21 +413,21 @@ async def update_async(update: ModelType) -> Optional[ModelItem]:
 
     """
 
-    schema = get_collection_schema(update)
+    schema = get_collection_schema(updated_model)
 
-    update_dict = from_brewtils(update, schema)
+    update_dict = from_brewtils(updated_model, schema)
 
-    await update_one(
+    await update_one_async(
         collection=schema.collection,
         raw_query={"_id": update_dict["_id"]},
         update={"$set": update_dict},
         reload_model=False,
     )
 
-    return update
+    return updated_model
 
 
-def update(update: ModelType) -> Optional[ModelItem]:
+def update(updated_model: ModelType) -> Optional[ModelItem]:
     """Update a single document
 
     Returns:
@@ -435,9 +435,9 @@ def update(update: ModelType) -> Optional[ModelItem]:
 
     """
 
-    schema = get_collection_schema(update)
+    schema = get_collection_schema(updated_model)
 
-    update_dict = from_brewtils(update, schema)
+    update_dict = from_brewtils(updated_model, schema)
 
     ref_id = update_dict.pop("_id")
     update_one(
@@ -447,7 +447,7 @@ def update(update: ModelType) -> Optional[ModelItem]:
         reload_model=False,
     )
 
-    return update
+    return updated_model
 
 
 async def query_async(model: ModelType, **kwargs):
