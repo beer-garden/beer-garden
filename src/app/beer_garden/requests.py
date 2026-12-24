@@ -46,15 +46,20 @@ import beer_garden.config as config
 import beer_garden.db.api as db
 import beer_garden.queue.api as queue
 from beer_garden.errors import NotFoundException, NotUniqueException, ShutdownError
-from beer_garden.events import publish, publish_event
+from beer_garden.events import publish, publish_event, publish_event_async
 from beer_garden.gridfs import (
     create_gridfs,
+    create_gridfs_async,
     create_raw_file,
+    create_raw_file_async,
     delete_gridfs_request,
     exists_gridfs,
+    exists_gridfs_async,
     read_gridfs,
     update_associated_gridfs,
+    update_associated_gridfs_async,
     update_associated_raw_file,
+    update_associated_raw_file_async,
 )
 from beer_garden.metrics import request_completed, request_created, request_started
 
@@ -635,6 +640,22 @@ def get_request_children(request, max_depth=1, **kwargs):
     return request
 
 
+async def get_request_children_async(request, max_depth=1, **kwargs):
+
+    request.children = await db.query_async(
+        Request, raw_query={"parent_id": request.id}, **kwargs
+    )
+
+    if max_depth != 0:
+        if request.children:
+            for child in request.children:
+                child = await load_request_parameter_and_output_async(child, **kwargs)
+                child = await get_request_children_async(
+                    child, max_depth=(max_depth - 1), **kwargs
+                )
+    return request
+
+
 def get_request_parent(request, max_depth=1, **kwargs):
 
     if request.parent_id and request.parent is None:
@@ -645,6 +666,26 @@ def get_request_parent(request, max_depth=1, **kwargs):
 
     if max_depth != 0 and request.parent:
         request.parent = get_request_parent(
+            request.parent, max_depth=(max_depth - 1), **kwargs
+        )
+
+    return request
+
+
+async def get_request_parent_async(request, max_depth=1, **kwargs):
+
+    if request.parent_id and request.parent is None:
+        request.parent = await db.query_unique_async(
+            Request, id=request.parent_id, **kwargs
+        )
+
+    if request.parent:
+        request.parent = await load_request_parameter_and_output_async(
+            request.parent, **kwargs
+        )
+
+    if max_depth != 0 and request.parent:
+        request.parent = await get_request_parent_async(
             request.parent, max_depth=(max_depth - 1), **kwargs
         )
 
@@ -688,6 +729,50 @@ def get_request(
 
     if parent_depth != 0:
         get_request_parent(request, max_depth=(parent_depth - 1), **kwargs)
+
+    return request
+
+
+async def get_request_async(
+    request_id: str = None,
+    request: Request = None,
+    parent_depth=1,
+    children_depth=1,
+    **kwargs,
+) -> Request:
+    """Retrieve an individual Request
+
+    Args:
+        request_id: The Request ID
+        request: The Request
+        parent_depth: Recursive depth of query parent Requests, -1 is all
+        children_depth: Recursive depth of query children Requests, -1 is all
+
+    Returns:
+        The Request
+
+    """
+    if (
+        parent_depth != 0
+        and "include_fields" in kwargs
+        and "parent_id" not in kwargs["include_fields"]
+    ):
+        kwargs["include_fields"].append("parent_id")
+
+    request = request or await db.query_unique_async(
+        Request, id=request_id, raise_missing=True, **kwargs
+    )
+    request = await load_request_parameter_and_output_async(request, **kwargs)
+
+    if children_depth != 0:
+        request = await get_request_children_async(
+            request, max_depth=(children_depth - 1), **kwargs
+        )
+
+    if parent_depth != 0:
+        request = await get_request_parent_async(
+            request, max_depth=(parent_depth - 1), **kwargs
+        )
 
     return request
 
@@ -864,6 +949,27 @@ def _is_local_request(request: Request) -> bool:
     return system.local
 
 
+async def _is_local_request_async(request: Request) -> bool:
+
+    if request.target_garden:
+        if request.target_garden == config.get("garden.name"):
+            return True
+        return False
+
+    system = await db.query_unique_async(
+        System,
+        namespace=request.namespace,
+        name=request.system,
+        version=request.system_version,
+    )
+
+    if system is None:
+        # Can't find target system, treat as local request
+        return True
+
+    return system.local
+
+
 def process_request(
     new_request: Union[Request, RequestTemplate],
     wait_event: Union[Future, threading.Event] = None,
@@ -992,6 +1098,197 @@ def create_request(request: Request) -> Request:
 REQUEST_MAX_PARAM_SIZE = 5 * 1_000_000
 
 
+def _save_request_validation(request: Request, validation: bool = True):
+    if validation:
+        if request.status not in Request.STATUS_LIST:
+            raise ModelValidationError(
+                f"Can not save Request {request}: Invalid status '{request.status}'"
+            )
+
+        if (
+            request.command_type is not None
+            and request.command_type not in Request.COMMAND_TYPES
+        ):
+            raise ModelValidationError(
+                f"Can not save Request {request}: Invalid command type"
+                f" '{request.command_type}'"
+            )
+
+        if (
+            request.output_type is not None
+            and request.output_type not in Request.OUTPUT_TYPES
+        ):
+            raise ModelValidationError(
+                f"Can not save Request {request}: Invalid output type '{request.output_type}'"
+            )
+
+
+def _save_request_existing_checks(
+    request: Request, db_request: Request, validation: bool = True
+):
+    if db_request.metadata:
+        request.metadata = {**db_request.metadata, **request.metadata}
+
+    if validation and request.status != db_request.status:
+        if db_request.status in Request.COMPLETED_STATUSES:
+            raise RequestStatusTransitionError(
+                "Status for a request cannot be updated once it has been "
+                f"completed. Current: {db_request.status}, "
+                f"Requested: {request.status}"
+            )
+
+        if (
+            db_request.status == "IN_PROGRESS"
+            and request.status not in Request.COMPLETED_STATUSES
+        ):
+            raise RequestStatusTransitionError(
+                "Request status can only transition from IN_PROGRESS to a "
+                f"completed status. Requested: {request.status}, completed statuses "
+                f"are {Request.COMPLETED_STATUSES}."
+            )
+
+    if (
+        not request.target_garden or request.target_garden == config.get("garden.name")
+    ) and (request.status != db_request.status):
+        request.status_updated_at = datetime.datetime.now(tz=datetime.timezone.utc)
+
+    return request
+
+
+def _save_request_default_mappings(request: Request):
+    # Pre Serialize
+    request.updated_at = datetime.datetime.now(tz=datetime.timezone.utc)
+
+    # Handle Metadata
+    if not request.metadata:
+        request.metadata = {}
+
+    if request.status is None:
+        request.status = "CREATED"
+
+    if request.hidden is None:
+        request.hidden = False
+
+    if request.status == "CREATED" and (
+        not hasattr(request, "created_at") or request.created_at is None
+    ):
+        request.created_at = datetime.datetime.now(tz=datetime.timezone.utc)
+
+    if request.status_updated_at is None:
+        request.status_updated_at = datetime.datetime.now(tz=datetime.timezone.utc)
+
+    status_key = f"{request.status}_{config.get('garden.name')}"
+    if status_key not in request.metadata:
+        request.metadata[status_key] = int(
+            datetime.datetime.now(tz=datetime.timezone.utc).timestamp() * 1000
+        )
+
+    if not request.command_display_name:
+        request.command_display_name = request.command
+
+    if request.parent is not None and request.parent_id is None:
+        request.parent_id = request.parent.id
+
+    if request.target_garden is None and _is_local_request(request):
+        request.target_garden = config.get("garden.name")
+
+    if request.source_garden is None and _is_local_request(request):
+        request.source_garden = config.get("garden.name")
+
+    if request.has_parent is None:
+        request.has_parent = False
+
+    return request
+
+
+def _save_request_parent_check(request: Request):
+    if request.has_parent or request.parent_id is not None:
+
+        if request.parent_id is None:
+            if request.parent is not None:
+                request.parent_id = request.parent.id
+            else:
+                request.has_parent = False
+        elif db.count(Request, id=request.parent_id) == 0:
+            # Request is an Orphan, removing parent
+            request.has_parent = False
+            request.parent_id = None
+        else:
+            request.has_parent = True
+    return request
+
+
+async def _save_request_parent_check_async(request: Request):
+    if request.has_parent or request.parent_id is not None:
+
+        if request.parent_id is None:
+            if request.parent is not None:
+                request.parent_id = request.parent.id
+            else:
+                request.has_parent = False
+        else:
+            parent_count = await db.count_async(Request, id=request.parent_id)
+            if parent_count == 0:
+                # Request is an Orphan, removing parent
+                request.has_parent = False
+                request.parent_id = None
+            else:
+                request.has_parent = True
+    return request
+
+
+def _save_request_command_type_check(request: Request):
+    if request.root_command_type is None:
+        if request.command_type == "TEMP":
+            request.root_command_type = "TEMP"
+        elif not request.has_parent or request.parent_id is None:
+            request.root_command_type = request.command_type
+
+        else:
+            # If this is a child request, we need to set the root_command_type
+            # to the same as the parent request
+            try:
+                parent_request = db.query_unique(
+                    Request,
+                    raise_missing=True,
+                    id=request.parent_id,
+                    include_fields=["root_command_type"],
+                )
+                request.root_command_type = parent_request.root_command_type
+            except NotFoundException:
+                # Parent request was deleted, so we need to set the root_command_type
+                # to the same as this request
+                request.root_command_type = request.command_type
+
+    return request
+
+
+async def _save_request_command_type_check_async(request: Request):
+    if request.root_command_type is None:
+        if request.command_type == "TEMP":
+            request.root_command_type = "TEMP"
+        elif not request.has_parent or request.parent_id is None:
+            request.root_command_type = request.command_type
+
+        else:
+            # If this is a child request, we need to set the root_command_type
+            # to the same as the parent request
+            try:
+                parent_request = await db.query_unique_async(
+                    Request,
+                    raise_missing=True,
+                    id=request.parent_id,
+                    include_fields=["root_command_type"],
+                )
+                request.root_command_type = parent_request.root_command_type
+            except NotFoundException:
+                # Parent request was deleted, so we need to set the root_command_type
+                # to the same as this request
+                request.root_command_type = request.command_type
+
+    return request
+
+
 def save_request(
     request: Request, validation: bool = True, modify=False, **kwargs
 ) -> Request:
@@ -1026,46 +1323,8 @@ def save_request(
             f"Failed to update request {request.id}. Creating new request instead."
         )
 
-    if request.status is None:
-        request.status = "CREATED"
-
-    if request.hidden is None:
-        request.hidden = False
-
-    if request.status == "CREATED" and (
-        not hasattr(request, "created_at") or request.created_at is None
-    ):
-        request.created_at = datetime.datetime.now(tz=datetime.timezone.utc)
-
-    if validation:
-        if request.status not in Request.STATUS_LIST:
-            raise ModelValidationError(
-                f"Can not save Request {request}: Invalid status '{request.status}'"
-            )
-
-        if (
-            request.command_type is not None
-            and request.command_type not in Request.COMMAND_TYPES
-        ):
-            raise ModelValidationError(
-                f"Can not save Request {request}: Invalid command type"
-                f" '{request.command_type}'"
-            )
-
-        if (
-            request.output_type is not None
-            and request.output_type not in Request.OUTPUT_TYPES
-        ):
-            raise ModelValidationError(
-                f"Can not save Request {request}: Invalid output type '{request.output_type}'"
-            )
-
-    # Pre Serialize
-    request.updated_at = datetime.datetime.now(tz=datetime.timezone.utc)
-
-    # Handle Metadata
-    if not request.metadata:
-        request.metadata = {}
+    _save_request_default_mappings(request)
+    _save_request_validation(request, validation)
 
     if existing:
         db_request = db.query_unique(
@@ -1074,92 +1333,11 @@ def save_request(
             id=request.id,
             include_fields=["metadata", "status"],
         )
-        if db_request.metadata:
-            request.metadata = {**db_request.metadata, **request.metadata}
+        _save_request_existing_checks(request, db_request, validation)
 
-        if validation and request.status != db_request.status:
-            if db_request.status in Request.COMPLETED_STATUSES:
-                raise RequestStatusTransitionError(
-                    "Status for a request cannot be updated once it has been "
-                    f"completed. Current: {db_request.status}, "
-                    f"Requested: {request.status}"
-                )
-
-            if (
-                db_request.status == "IN_PROGRESS"
-                and request.status not in Request.COMPLETED_STATUSES
-            ):
-                raise RequestStatusTransitionError(
-                    "Request status can only transition from IN_PROGRESS to a "
-                    f"completed status. Requested: {request.status}, completed statuses "
-                    f"are {Request.COMPLETED_STATUSES}."
-                )
-
-        if (
-            not request.target_garden
-            or request.target_garden == config.get("garden.name")
-        ) and (request.status != db_request.status):
-            request.status_updated_at = datetime.datetime.now(tz=datetime.timezone.utc)
-
-    if request.status_updated_at is None:
-        request.status_updated_at = datetime.datetime.now(tz=datetime.timezone.utc)
-
-    status_key = f"{request.status}_{config.get('garden.name')}"
-    if status_key not in request.metadata:
-        request.metadata[status_key] = int(
-            datetime.datetime.now(tz=datetime.timezone.utc).timestamp() * 1000
-        )
-
-    if not request.command_display_name:
-        request.command_display_name = request.command
-
-    if request.parent is not None and request.parent_id is None:
-        request.parent_id = request.parent.id
-
-    if request.target_garden is None and _is_local_request(request):
-        request.target_garden = config.get("garden.name")
-
-    if request.source_garden is None and _is_local_request(request):
-        request.source_garden = config.get("garden.name")
-
-    if request.has_parent is None:
-        request.has_parent = False
-
-    if request.has_parent or request.parent_id is not None:
-
-        if request.parent_id is None:
-            if request.parent is not None:
-                request.parent_id = request.parent.id
-            else:
-                request.has_parent = False
-        elif db.count(Request, id=request.parent_id) == 0:
-            # Request is an Orphan, removing parent
-            request.has_parent = False
-            request.parent_id = None
-        else:
-            request.has_parent = True
-
-    if request.root_command_type is None:
-        if request.command_type == "TEMP":
-            request.root_command_type = "TEMP"
-        elif not request.has_parent or request.parent_id is None:
-            request.root_command_type = request.command_type
-
-        else:
-            # If this is a child request, we need to set the root_command_type
-            # to the same as the parent request
-            try:
-                parent_request = db.query_unique(
-                    Request,
-                    raise_missing=True,
-                    id=request.parent_id,
-                    include_fields=["root_command_type"],
-                )
-                request.root_command_type = parent_request.root_command_type
-            except NotFoundException:
-                # Parent request was deleted, so we need to set the root_command_type
-                # to the same as this request
-                request.root_command_type = request.command_type
+    # Async options
+    _save_request_parent_check(request)
+    _save_request_command_type_check(request)
 
     large_output = None
     large_parameters = None
@@ -1198,6 +1376,104 @@ def save_request(
     return request
 
 
+async def save_request_async(
+    request: Request, validation: bool = True, modify=False, **kwargs
+) -> Request:
+
+    existing = (
+        request.id is not None and await db.count_async(Request, id=request.id) == 1
+    )
+
+    if modify and existing:
+        existing_request = await db.query_unique_async(Request, id=request.id)
+
+        updated = False
+
+        if "parameters" in kwargs or "output" in kwargs:
+            existing_request = await load_request_parameter_and_output_async(
+                existing_request
+            )
+
+        for field in kwargs:
+            if field == "metadata":
+                kwargs[field] = {**getattr(existing_request, field), **kwargs[field]}
+            if getattr(existing_request, field) != kwargs[field]:
+                setattr(existing_request, field, kwargs[field])
+                updated = True
+        if not updated:
+            logger.warning(
+                f"Modify Request for {request.id} did not update any existing fields"
+            )
+            return existing_request
+
+        request = existing_request
+
+    elif modify and not existing:
+        raise Exception(f"Unable to find Request {request.id} to modify")
+
+    if not existing and request.id:
+        logger.warning(
+            f"Failed to update request {request.id}. Creating new request instead."
+        )
+
+    _save_request_default_mappings(request)
+    _save_request_validation(request, validation)
+
+    if existing:
+        db_request = await db.query_unique_async(
+            Request,
+            raise_missing=True,
+            id=request.id,
+            include_fields=["metadata", "status"],
+        )
+        _save_request_existing_checks(request, db_request, validation)
+
+    request = await _save_request_parent_check_async(request)
+    request = await _save_request_command_type_check_async(request)
+
+    large_output = None
+    large_parameters = None
+    # Checkout Output Size
+    if (
+        request.output
+        and sys.getsizeof(request.output) > REQUEST_MAX_PARAM_SIZE
+        and not await exists_gridfs_async({"request_id": request.id, "output": True})
+    ):
+        large_output = deepcopy(request.output)
+        request.output = None
+
+    # Save Request
+    if not existing:
+        await remove_bytes_parameter_base64_async(
+            request.parameters, await _is_local_request_async(request)
+        )
+
+        try:
+            request = await db.create_async(request)
+
+        except (DocumentTooLarge, WriteError):
+            large_parameters = deepcopy(request.parameters)
+            request.parameters = None
+            request = await db.create_async(request)
+
+        request = await _update_raw_file_references_async(request)
+    else:
+        request = await db.update_async(request)
+
+    if large_output:
+        request = await create_gridfs_async(
+            large_output, request_id=request.id, output=True
+        )
+    if large_parameters:
+        request = await create_gridfs_async(
+            large_parameters, request_id=request.id, parameters=True
+        )
+
+    request = await update_associated_gridfs_async(request)
+
+    return request
+
+
 def _update_raw_file_references(request: Request):
     parameters = request.parameters or {}
     if _is_local_request(request):
@@ -1209,6 +1485,19 @@ def _update_raw_file_references(request: Request):
             ):
 
                 update_associated_raw_file(param_value["id"], request)
+
+
+async def _update_raw_file_references_async(request: Request):
+    parameters = request.parameters or {}
+    if _is_local_request(request):
+        for param_value in parameters.values():
+            if (
+                isinstance(param_value, dict)
+                and param_value.get("type") == "bytes"
+                and param_value.get("id") is not None
+            ):
+
+                await update_associated_raw_file_async(param_value["id"], request)
 
 
 async def load_request_parameter_and_output_async(request: Request, **kwargs):
@@ -1310,6 +1599,45 @@ def remove_bytes_parameter_base64(
                 del request_param["base64"]
 
 
+async def remove_bytes_parameter_base64_async(
+    parameters: dict, replace_with_raw_file: bool
+) -> None:
+    """Strips out the "base64" property of any parameters that are of type "bytes".
+    Optionally can create a RawFile object from the "base64" and insert a reference
+    to the RawFile.id in its place.
+
+    This is done because the "base64" property is only used for transport of the
+    request to remote gardens and is never intended to be persisted as an actual
+    parameter.
+
+    Args:
+       parameters: A dict representing the request parameters
+       replace_with_raw_file: If True, a RawFile will be created from the "base64" and
+           an "id" reference to the RawFile will be inserted in place of "base64".
+
+    Returns:
+        None
+    """
+    if parameters is None:
+        parameters = {}
+
+    for param in parameters:
+        request_param = parameters[param]
+        if isinstance(request_param, dict) and request_param.get("type") == "bytes":
+            bytes_base64 = request_param.get("base64")
+
+            if bytes_base64 is not None:
+                if replace_with_raw_file:
+                    raw_file = await create_raw_file_async(
+                        gzip.decompress(base64.b64decode(bytes_base64))
+                    )
+                    request_param["id"] = str(raw_file.id)
+
+                del request_param["base64"]
+
+    return parameters
+
+
 @publish_event(Events.REQUEST_STARTED)
 def start_request(request_id: str = None, request: Request = None) -> Request:
     """Mark a Request as IN PROGRESS
@@ -1330,6 +1658,37 @@ def start_request(request_id: str = None, request: Request = None) -> Request:
     request.status = "IN_PROGRESS"
     request = save_request(request)
 
+    # Metrics
+    request_started(request)
+
+    return request
+
+
+@publish_event_async(Events.REQUEST_STARTED)
+async def start_request_async(
+    request_id: str = None, request: Request = None
+) -> Request:
+    """Mark a Request as IN PROGRESS
+
+    Args:
+        request_id: The Request ID to start
+        request: The Request to start
+
+    Returns:
+        The modified Request
+
+    Raises:
+        ModelValidationError: The Request is already completed
+
+    """
+
+    if request is None:
+        request = await db.query_unique_async(
+            Request, raise_missing=True, id=request_id
+        )
+
+    request.status = "IN_PROGRESS"
+    request = await save_request_async(request)
     # Metrics
     request_started(request)
 
@@ -1367,6 +1726,46 @@ def complete_request(
     request.error_class = error_class
 
     request = save_request(request)
+
+    # Metrics
+    request_completed(request)
+
+    return request
+
+
+@publish_event_async(Events.REQUEST_COMPLETED)
+async def complete_request_async(
+    request_id: str = None,
+    request: Request = None,
+    status: str = None,
+    output: str = None,
+    error_class: str = None,
+) -> Request:
+    """Mark a Request as completed
+
+    Args:
+        request_id: The Request ID to complete
+        request: The Request to complete
+        status: The status to apply to the Request
+        output: The output to apply to the Request
+        error_class: The error class to apply to the Request
+
+    Returns:
+        The modified Request
+
+    Raises:
+        ModelValidationError: The Request is already completed
+
+    """
+    request = request or await db.query_unique_async(
+        Request, raise_missing=True, id=request_id
+    )
+
+    request.status = status
+    request.output = output
+    request.error_class = error_class
+
+    request = await save_request_async(request)
 
     # Metrics
     request_completed(request)

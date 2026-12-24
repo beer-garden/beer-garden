@@ -62,23 +62,23 @@ def get_system(system_id: str) -> System:
     return db.query_unique(System, id=system_id)
 
 
-def get_systems(**kwargs) -> List[System]:
-    """Search for Systems
+async def get_system_async(system_id: str) -> System:
+    """Retrieve an individual System
 
-    Keyword Args:
-        Parameters to be passed to the DB query
+    Args:
+        system_id: The System ID
 
     Returns:
-        The list of Systems that matched the query
+        The System
 
     """
-    filter_latest = kwargs.pop("filter_latest", False)
-    filter_running = kwargs.pop("filter_running", False)
-    systems = db.query(System, **kwargs)
+    system = await db.query_unique_async(System, id=system_id)
+    return system
 
-    if not (filter_latest or filter_running) or not systems:
-        return systems
 
+def _get_systems_filter(
+    systems: list[System], filter_latest=False, filter_running=False
+):
     group_systems = {}
 
     for system in systems:
@@ -120,6 +120,50 @@ def get_systems(**kwargs) -> List[System]:
         return running_systems
 
     return latest_systems
+
+
+def get_systems(**kwargs) -> List[System]:
+    """Search for Systems
+
+    Keyword Args:
+        Parameters to be passed to the DB query
+
+    Returns:
+        The list of Systems that matched the query
+
+    """
+    filter_latest = kwargs.pop("filter_latest", False)
+    filter_running = kwargs.pop("filter_running", False)
+    systems = db.query(System, **kwargs)
+
+    if not (filter_latest or filter_running) or not systems:
+        return systems
+
+    return _get_systems_filter(
+        systems, filter_latest=filter_latest, filter_running=filter_running
+    )
+
+
+async def get_systems_async(**kwargs) -> List[System]:
+    """Search for Systems
+
+    Keyword Args:
+        Parameters to be passed to the DB query
+
+    Returns:
+        The list of Systems that matched the query
+
+    """
+    filter_latest = kwargs.pop("filter_latest", False)
+    filter_running = kwargs.pop("filter_running", False)
+    systems = await db.query_async(System, **kwargs)
+
+    if not (filter_latest or filter_running) or not systems:
+        return systems
+
+    return _get_systems_filter(
+        systems, filter_latest=filter_latest, filter_running=filter_running
+    )
 
 
 def determine_latest(systems):
