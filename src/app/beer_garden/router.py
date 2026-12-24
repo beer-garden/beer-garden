@@ -93,13 +93,13 @@ async_functions = {
     "INSTANCE_UPDATE": beer_garden.plugin.update_async,
     "INSTANCE_HEARTBEAT": beer_garden.plugin.heartbeat_async,
     "REQUEST_START": beer_garden.requests.start_request_async,
+    "REQUEST_COMPLETE": beer_garden.requests.complete_request_async,
     "REQUEST_READ": beer_garden.requests.get_request_async,
     "REQUEST_READ_ALL": beer_garden.requests.get_requests_async,
     "SYSTEM_READ": beer_garden.systems.get_system_async,
     "SYSTEM_READ_ALL": beer_garden.systems.get_systems_async,
     "GARDEN_READ": beer_garden.garden.get_garden_async,
     "GARDEN_READ_ALL": beer_garden.garden.get_gardens_async,
-    "REQUEST_COMPLETE": beer_garden.requests.complete_request_async,
 }
 
 # Fake async functions that need to be run in an executor when in an async context.
