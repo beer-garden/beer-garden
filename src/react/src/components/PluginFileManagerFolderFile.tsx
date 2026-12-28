@@ -65,6 +65,8 @@ function PluginFileManagerFolderFile({
   const showConfirmDialog = useConfirmDialog();
   const [folderFileName, setFolderFileName] = useState<string>("");
   const [fileContent, setFileContent] = useState<string>("");
+  const fileContentRef = useRef<string>("");
+  const [hideContent, setHideContent] = useState<boolean>(false);
   const [hasChanged, setHasChanged] = useState(false);
   const contentHashRef = useRef<string | null>(null);
   const nameRef = useRef<string>("");
@@ -87,7 +89,7 @@ function PluginFileManagerFolderFile({
     if (nameRef.current != folderFileName) {
       setHasChanged(true);
     } else {
-      hashText(fileContent)
+      hashText(fileContentRef.current)
         .then((hash) => {
           if (contentHashRef.current != hash) {
             setHasChanged(true);
@@ -103,6 +105,7 @@ function PluginFileManagerFolderFile({
 
   const handleEditorOnChange: OnChange = (value: string | undefined) => {
     setFileContent(value ?? "");
+    fileContentRef.current = value ?? "";
   };
 
   const handleEditorDidMount: OnMount = (editor) => {
@@ -142,8 +145,9 @@ function PluginFileManagerFolderFile({
         .then((folderFile: FolderFile) => {
           setFolderFileName(folderFile.name);
           nameRef.current = folderFile.name;
-          if (folderFile.content) {
+          if (typeof folderFile.content === "string") {
             setFileContent(folderFile.content);
+            fileContentRef.current = folderFile.content;
             hashText(folderFile.content)
               .then((hash) => {
                 contentHashRef.current = hash;
@@ -152,6 +156,9 @@ function PluginFileManagerFolderFile({
               .catch((error) => {
                 console.error("Unable to hash content:", error);
               });
+          } else {
+            //Hide the content field and set to rename mode
+            setHideContent(true);
           }
           setLoading(false);
         })
@@ -276,7 +283,13 @@ function PluginFileManagerFolderFile({
         <Grid container>
           <Grid size="grow">
             <span>
-              {newFolderFileName ? "Duplicate" : isEdit ? "Edit" : "Create"}{" "}
+              {hideContent
+                ? "Rename"
+                : newFolderFileName
+                  ? "Duplicate"
+                  : isEdit
+                    ? "Edit"
+                    : "Create"}{" "}
               {isDir ? "Folder" : "File"}
             </span>
           </Grid>
@@ -343,7 +356,7 @@ function PluginFileManagerFolderFile({
                   setFolderFileName(e.target.value)
                 }
               />
-              {!isDir && !newFolderFileName && (
+              {!isDir && !newFolderFileName && !hideContent && (
                 <>
                   <FormLabel sx={{ fontWeight: "bold" }} htmlFor="fileContent">
                     File Contents

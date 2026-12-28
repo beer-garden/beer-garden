@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 from pathlib import Path
 
-from brewtils.errors import NotFoundError
+from brewtils.errors import NotFoundError, ValidationError
 from brewtils.models import Operation, Permissions
 from tornado.escape import json_decode
 
@@ -278,7 +278,11 @@ class PluginDirectoryFileAPI(AuthorizationHandler):
 
         args = json_decode(self.request.body)
         path = args.get("path", None)
+        if not path:
+            raise ValidationError("No path was provided")
         name = args.get("name", None)
+        if not name:
+            raise ValidationError("No name was provided")
         content = args.get("content", None)
         target = Path(path)
         if not target.exists():

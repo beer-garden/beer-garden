@@ -113,25 +113,39 @@ def get_folder_file(path: str):
     """Get folder or file and information about it including content"""
     target = Path(path)
 
+    file_content = None
+    if not target.is_dir():
+        try:
+            file_content = target.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            file_content = None
+
     return {
         "name": target.name,
         "isDir": target.is_dir(),
         "size": target.stat().st_size,
         "path": str(target),
         "modified_timestamp": target.stat().st_mtime,
-        "content": None if target.is_dir() else target.read_text(encoding="utf-8"),
+        "content": file_content,
     }
 
 
-def update_folder_file(path: str, name: str, content: str):
+def update_folder_file(path: str, name: str, content: Optional[str]):
     """Partially update a folder or file"""
     target = Path(path)
     if name != target.name:
         new_target = target.with_name(name)
         target.rename(new_target)
         target = new_target
-    if content:
+    if content is not None:
         target.write_text(content, encoding="utf-8")
+
+    file_content = None
+    if not target.is_dir():
+        try:
+            file_content = target.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            file_content = None
 
     return {
         "name": target.name,
@@ -139,7 +153,7 @@ def update_folder_file(path: str, name: str, content: str):
         "size": target.stat().st_size,
         "path": str(target),
         "modified_timestamp": target.stat().st_mtime,
-        "content": None if target.is_dir() else target.read_text(encoding="utf-8"),
+        "content": file_content,
     }
 
 
