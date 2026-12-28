@@ -220,6 +220,9 @@ function PluginFileManager({
           return a.name.localeCompare(b.name);
         });
         setFiles(sortedFiles);
+        if (folderData.files) {
+          loadRunners();
+        }
         setLoading(false);
       })
       .catch((error) => {
@@ -236,8 +239,6 @@ function PluginFileManager({
   useEffect(() => {
     if (isVisible) {
       loadFolder();
-      loadRunners();
-      loadSystems();
     }
   }, [isVisible]);
 
@@ -491,6 +492,7 @@ function PluginFileManager({
               </AccessButton>
               <AccessButton
                 component="label"
+                aria-label="Upload File"
                 role={undefined}
                 tabIndex={-1}
                 permission="GARDEN_ADMIN"

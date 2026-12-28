@@ -6,7 +6,6 @@ from brewtils.models import Operation, Permissions
 from tornado.escape import json_decode
 
 from beer_garden.api.http.handlers import AuthorizationHandler
-from beer_garden.garden import local_garden
 
 
 class PluginDirectoryListAPI(AuthorizationHandler):
@@ -47,8 +46,9 @@ class PluginDirectoryListAPI(AuthorizationHandler):
         tags:
           - Directory
         """
+        self.minimum_permission = Permissions.GARDEN_ADMIN.name
+        self.verify_user_global_permission()
 
-        self.verify_user_permission_for_object(local_garden())
         response = await self.process_operation(
             Operation(operation_type="DIRECTORY_READ_ALL")
         )
@@ -210,10 +210,8 @@ class PluginDirectoryFileAPI(AuthorizationHandler):
         tags:
           - Directory
         """
-        # self.minimum_permission = Permissions.GARDEN_ADMIN.name
-        # self.verify_user_global_permission()
-
-        self.verify_user_permission_for_object(local_garden())
+        self.minimum_permission = Permissions.GARDEN_ADMIN.name
+        self.verify_user_global_permission()
 
         args = json_decode(self.request.body)
         path = args.get("path", None)
