@@ -363,14 +363,16 @@ export const FAIcon = ({
 export const GetBreadcrumbs = (dir: string) => {
   const segments = dir.split("/");
 
-  return segments.map((name, index) => {
-    const fullPath = segments.slice(0, index + 1).join("/");
+  return segments
+    .filter((name) => name !== "")
+    .map((name, index) => {
+      const fullPath = segments.slice(0, index + 1).join("/");
 
-    return {
-      name,
-      fullPath,
-    };
-  });
+      return {
+        name,
+        fullPath,
+      };
+    });
 };
 
 export const GetFileNameFromPath = (path: string) => {

@@ -468,7 +468,7 @@ function PluginFileManager({
             </Breadcrumbs>
             <>
               {GetBreadcrumbs(folder).map((segment, index) => (
-                <span key={segment.name}>
+                <span key={`${segment.name}-${index}`}>
                   {index == 1 && DisplayStatusCountsName(segment.name)}
                 </span>
               ))}
