@@ -361,18 +361,18 @@ export const FAIcon = ({
 };
 
 export const GetBreadcrumbs = (dir: string) => {
-  const segments = dir.split("/");
+  // This needs to handle plugins and /plugins
+  const segments = dir.split("/").filter((name) => name !== "");
 
-  return segments
-    .filter((name) => name !== "")
-    .map((name, index) => {
-      const fullPath = segments.slice(0, index + 1).join("/");
+  return segments.map((name, index) => {
+    const path = segments.slice(0, index + 1).join("/");
+    const fullPath = dir.startsWith("/") ? "/" + path : path;
 
-      return {
-        name,
-        fullPath,
-      };
-    });
+    return {
+      name,
+      fullPath,
+    };
+  });
 };
 
 export const GetFileNameFromPath = (path: string) => {
