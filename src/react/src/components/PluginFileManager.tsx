@@ -192,7 +192,6 @@ function PluginFileManager({
       GetRunnerList()
         .then((runners) => {
           associatedRunnerRef.current = runners;
-          loadSystems();
         })
         .catch((error) => {
           console.error("Error loading runners", error);
@@ -220,9 +219,6 @@ function PluginFileManager({
           return a.name.localeCompare(b.name);
         });
         setFiles(sortedFiles);
-        if (folderData.files) {
-          loadRunners();
-        }
         setLoading(false);
       })
       .catch((error) => {
@@ -239,6 +235,8 @@ function PluginFileManager({
   useEffect(() => {
     if (isVisible) {
       loadFolder();
+      loadRunners();
+      loadSystems();
     }
   }, [isVisible]);
 
