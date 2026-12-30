@@ -63,7 +63,7 @@ function PluginFileManagerFolderFile({
 }) {
   const showSnackbar = useSnackbar();
   const showConfirmDialog = useConfirmDialog();
-  const [folderFileName, setFolderFileName] = useState<string>("");
+  const [folderFileName, setFolderFileName] = useState<string>(newFolderFileName ?? "");
   const [fileContent, setFileContent] = useState<string>("");
   const fileContentRef = useRef<string>("");
   const [hideContent, setHideContent] = useState<boolean>(false);
@@ -351,7 +351,7 @@ function PluginFileManagerFolderFile({
                 id="folderFileName"
                 type="text"
                 sx={{ mb: 1 }}
-                value={folderFileName || newFolderFileName}
+                value={folderFileName}
                 onChange={(e: ChangeEvent<HTMLInputElement>) =>
                   setFolderFileName(e.target.value)
                 }
