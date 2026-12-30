@@ -1,3 +1,4 @@
+import errno
 import logging
 import os
 import shutil
@@ -33,15 +34,23 @@ def get_plugin_directory():
 
 def create_folder_file(isDir: bool, name: str, path: str, content: str):
 
-    target = Path(path) / name
+    root_path = Path(config.get("plugin.local.directory"))
+
+    target = (Path(path) / name).resolve()
+    if not target.is_relative_to(root_path) or target == root_path:
+        raise ValueError(f"Name provided escapes the root plugin directory: {name}")
 
     if isDir:
-        target.mkdir(exist_ok=True)
+        target.mkdir(parents=True, exist_ok=True)
     else:
-        target.write_text(content)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            target.write_text(content)
+        except IsADirectoryError:
+            raise ValueError(f"Directory is not empty: {name}")
 
     return {
-        "name": target.name,
+        "name": name,
         "isDir": target.is_dir(),
         "size": target.stat().st_size,
         "path": str(target),
@@ -82,12 +91,17 @@ def upload_file(path: str, file_name: str, file_bytes: bytes):
 
 def duplicate_folder_file(path: str, name: str):
     """Duplicate a file or folder giving it the chosen name"""
+    root_path = Path(config.get("plugin.local.directory"))
+
     src = Path(path)
 
     if not src.exists():
         raise NotFoundError(f"Unable to find file or folder named {src}")
 
-    orig_dest = src.with_name(name)
+    orig_dest = (Path(path) / name).resolve()
+    if not orig_dest.is_relative_to(root_path) or orig_dest == root_path:
+        raise ValueError(f"Name provided escapes the root plugin directory: {name}")
+
     dest = orig_dest
     counter = 1
 
@@ -96,12 +110,14 @@ def duplicate_folder_file(path: str, name: str):
         counter += 1
 
     if src.is_dir():
+        dest.mkdir(parents=True, exist_ok=True)
         shutil.copytree(src, dest)
     else:
+        dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dest)
 
     return {
-        "name": dest.name,
+        "name": dest.name if dest.parent == src.parent else str(dest),
         "isDir": dest.is_dir(),
         "size": dest.stat().st_size,
         "path": str(dest),
@@ -132,11 +148,24 @@ def get_folder_file(path: str):
 
 def update_folder_file(path: str, name: str, content: Optional[str]):
     """Partially update a folder or file"""
-    target = Path(path)
+    root_path = Path(config.get("plugin.local.directory"))
+
+    src = Path(path)
+    target = src
     if name != target.name:
-        new_target = target.with_name(name)
-        target.rename(new_target)
-        target = new_target
+        new_target = (target.parent / name).resolve()
+        if not new_target.is_relative_to(root_path) or new_target == root_path:
+            raise ValueError(f"Name provided escapes the root plugin directory: {name}")
+        new_target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            target.rename(new_target)
+            target = new_target
+        except OSError as err:
+            if err.errno == errno.ENOTEMPTY:
+                raise ValueError(f"Directory is not empty: {new_target}")
+            else:
+                raise
+
     if content is not None:
         target.write_text(content, encoding="utf-8")
 
@@ -148,7 +177,7 @@ def update_folder_file(path: str, name: str, content: Optional[str]):
             file_content = None
 
     return {
-        "name": target.name,
+        "name": target.name if target.parent == src.parent else str(target),
         "isDir": target.is_dir(),
         "size": target.stat().st_size,
         "path": str(target),

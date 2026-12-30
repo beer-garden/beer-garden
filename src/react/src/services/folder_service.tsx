@@ -139,7 +139,14 @@ export const CopyFolderFile = async (
   });
   if (!response.ok) {
     // Handle non-OK responses (e.g., 404, 500)
-    throw new Error(`HTTP error: Status ${response.status}`);
+    let errorMsg = null;
+    try {
+      const errorData = await response.json();
+      errorMsg = errorData.message;
+    } catch (err) {
+      console.error(err);
+    }
+    throw new Error(errorMsg || `HTTP error: Status ${response.status}`);
   }
   const data = (await response.json()) as FolderFile;
   return data;
@@ -167,7 +174,14 @@ export const CreateFolderFile = async (
   });
   if (!response.ok) {
     // Handle non-OK responses (e.g., 404, 500)
-    throw new Error(`HTTP error: Status ${response.status}`);
+    let errorMsg = null;
+    try {
+      const errorData = await response.json();
+      errorMsg = errorData.message;
+    } catch (err) {
+      console.error(err);
+    }
+    throw new Error(errorMsg || `HTTP error: Status ${response.status}`);
   }
   const data = (await response.json()) as FolderFile;
   return data;
@@ -193,7 +207,14 @@ export const UpdateFolderFile = async (
   });
   if (!response.ok) {
     // Handle non-OK responses (e.g., 404, 500)
-    throw new Error(`HTTP error: Status ${response.status}`);
+    let errorMsg = null;
+    try {
+      const errorData = await response.json();
+      errorMsg = errorData.message;
+    } catch (err) {
+      console.error(err);
+    }
+    throw new Error(errorMsg || `HTTP error: Status ${response.status}`);
   }
   const data = (await response.json()) as FolderFile;
   return data;
