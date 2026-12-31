@@ -12,7 +12,7 @@ apispec-webframeworks==1.2.0
     # via beer_garden (setup.py)
 appdirs==1.4.4
     # via brewtils
-apscheduler==3.11.3
+apscheduler==3.11.4
     # via beer_garden (setup.py)
 brewtils==3.35.0
     # via beer_garden (setup.py)
