@@ -74,18 +74,23 @@ def upload_file(path: str, file_name: str, file_bytes: bytes):
     """Upload a file to supplied path"""
     target = Path(os.path.join(path, file_name))
 
-    # TODO: Should this overwrite existing files?
+    dest = target
+    counter = 1
+
+    while dest.exists():
+        dest = dest.with_name(f"{target.stem}_{counter}{target.suffix}")
+        counter += 1
 
     # Write bytes
-    with open(target, "wb") as f:
+    with open(dest, "wb") as f:
         f.write(file_bytes)
 
     return {
-        "name": file_name,
-        "isDir": target.is_dir(),
-        "size": target.stat().st_size,
-        "path": str(target),
-        "modified_timestamp": target.stat().st_mtime,
+        "name": dest.name,
+        "isDir": dest.is_dir(),
+        "size": dest.stat().st_size,
+        "path": str(dest),
+        "modified_timestamp": dest.stat().st_mtime,
     }
 
 
