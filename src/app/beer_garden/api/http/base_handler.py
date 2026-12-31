@@ -271,3 +271,7 @@ class BaseHandler(RequestHandler):
             return schema().load(self.request_body)
         except MarshmallowValidationError:
             raise BadRequest
+
+    def trace(self, *_, **__):
+        """Required for API Spec Conversion"""
+        raise HTTPError(405)
