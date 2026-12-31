@@ -34,22 +34,22 @@ setup(
         "brewtils>=3.35.0",
 
         # Using Latest Version   
-        "apispec>=6.7,<7", # Latest 6.8.4
-        "apispec-webframeworks>1,<2", # Latest 1.2.0
-        "apscheduler<4", # Latest 3.11.0
-        "more-itertools<11", # Latest 10.8.0
-        "wrapt", # Latest 1.17.3      
-        "elastic-apm", # Latest 6.24.0
-        "ldap3>=2.9.1", # Latest 2.9.1
-        "pyrabbit2<2", # Latest 1.0.7
-        "pyjwt>=2.4.0", # Latest 2.10.1
-        "passlib<1.8", # Latest 1.7.4
-        "prometheus-client<1", # Latest 0.23.1
-        "pyyaml<7", # Latest 6.0.3
-        "stomp.py>=7,<9", # Latest 8.2.0
-        "tornado<7", # Latest 6.5.2
-        "urllib3<3", # Latest 2.5.0
-        "watchdog<6.1", # Latest 6.0.0
+        "apispec>=6.7,<7",
+        "apispec-webframeworks>1,<2",
+        "apscheduler<4",
+        "more-itertools<11",
+        "wrapt",
+        "elastic-apm",
+        "ldap3>=2.9.1",
+        "pyrabbit2<2",
+        "pyjwt>=2.4.0", 
+        "passlib<1.8",
+        "prometheus-client<1",
+        "pyyaml<7",
+        "stomp.py>=7,<9",
+        "tornado<7",
+        "urllib3<3",
+        "watchdog<6.1",
 
         # Pymongo needs 4.9 for Async features from motor
         # Pymongo needs mockmongo to fix issue #912 before we can go past

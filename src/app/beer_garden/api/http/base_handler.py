@@ -273,4 +273,5 @@ class BaseHandler(RequestHandler):
             raise BadRequest
 
     def trace(self, *_, **__):
+        """Required for API Spec Conversion"""
         raise HTTPError(405)
