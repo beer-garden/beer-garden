@@ -153,7 +153,6 @@ export const CopyFolderFile = async (
 };
 
 export const CreateFolderFile = async (
-  isDir: boolean,
   path: string,
   name: string,
   content?: string,
@@ -166,7 +165,6 @@ export const CreateFolderFile = async (
     headers: headers,
     method: "POST",
     body: JSON.stringify({
-      isDir: isDir,
       path: path,
       name: name,
       content: content,

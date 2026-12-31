@@ -32,7 +32,7 @@ def get_plugin_directory():
     return {"dir": str(directory), "files": directory_files}
 
 
-def create_folder_file(isDir: bool, name: str, path: str, content: str):
+def create_folder_file(name: str, path: str, content: str):
 
     root_path = Path(config.get("plugin.local.directory"))
 
@@ -40,7 +40,7 @@ def create_folder_file(isDir: bool, name: str, path: str, content: str):
     if not target.is_relative_to(root_path) or target == root_path:
         raise ValueError(f"Name provided escapes the root plugin directory: {name}")
 
-    if isDir:
+    if target.is_dir():
         target.mkdir(parents=True, exist_ok=True)
     else:
         target.parent.mkdir(parents=True, exist_ok=True)

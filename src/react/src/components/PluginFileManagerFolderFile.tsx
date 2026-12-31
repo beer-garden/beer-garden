@@ -188,8 +188,8 @@ function PluginFileManagerFolderFile({
       .then((newFile: FolderFile) => {
         showSnackbar({
           severity: "info",
-          summary: `Updated ${isDir ? "Folder" : "File"}`,
-          detail: `Updated ${isDir ? "Folder" : "File"} ${newFile.name}`,
+          summary: `Updated ${newFile.isDir ? "Folder" : "File"}`,
+          detail: `Updated ${newFile.isDir ? "Folder" : "File"} ${newFile.name}`,
           life: 3000,
         });
         setFolderFileName("");
@@ -215,7 +215,7 @@ function PluginFileManagerFolderFile({
           .then((newFile) => {
             showSnackbar({
               severity: "info",
-              summary: `Copied ${isDir ? "Folder" : "File"}`,
+              summary: `Copied ${newFile.isDir ? "Folder" : "File"}`,
               detail: `Copied ${fileName} to ${newFile.name}`,
               life: 3000,
             });
@@ -245,12 +245,12 @@ function PluginFileManagerFolderFile({
           handleUpdate();
         }
       } else {
-        CreateFolderFile(isDir, folderPath, folderFileName, fileContent)
+        CreateFolderFile(folderPath, folderFileName, fileContent)
           .then((newFile: FolderFile) => {
             showSnackbar({
               severity: "info",
-              summary: `Created ${isDir ? "Folder" : "File"}`,
-              detail: `Created ${isDir ? "Folder" : "File"} ${newFile.name}`,
+              summary: `Created ${newFile.isDir ? "Folder" : "File"}`,
+              detail: `Created ${newFile.isDir ? "Folder" : "File"} ${newFile.name}`,
               life: 3000,
             });
             setFolderFileName("");

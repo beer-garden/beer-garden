@@ -117,14 +117,11 @@ class PluginDirectoryAPI(AuthorizationHandler):
         summary: Create a file or directory
         requestBody:
           name: body
-          description: isDir, path, name, content
+          description: path, name, content
           content:
               application/json:
                 schema:
                   properties:
-                    "isDir":
-                      type: boolean
-                      required: true
                     "name":
                       type: string
                       required: true
@@ -158,7 +155,6 @@ class PluginDirectoryAPI(AuthorizationHandler):
         self.verify_user_global_permission()
 
         args = json_decode(self.request.body)
-        isDir = args.get("isDir", None)
         name = args.get("name", None)
         path = args.get("path", None)
         content = args.get("content", None)
@@ -166,7 +162,7 @@ class PluginDirectoryAPI(AuthorizationHandler):
         response = await self.process_operation(
             Operation(
                 operation_type="DIRECTORY_CREATE",
-                args=[isDir, name, path, content],
+                args=[name, path, content],
             )
         )
 
