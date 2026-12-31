@@ -10,7 +10,7 @@ The system service is responible for:
 
 import copy
 import logging
-from typing import List, Sequence
+from typing import Sequence
 
 from brewtils.choices import parse as BrewtilsChoiceParse
 from brewtils.errors import (
@@ -122,7 +122,7 @@ def _get_systems_filter(
     return latest_systems
 
 
-def get_systems(**kwargs) -> List[System]:
+def get_systems(**kwargs) -> list[System]:
     """Search for Systems
 
     Keyword Args:
@@ -144,7 +144,7 @@ def get_systems(**kwargs) -> List[System]:
     )
 
 
-async def get_systems_async(**kwargs) -> List[System]:
+async def get_systems_async(**kwargs) -> list[System]:
     """Search for Systems
 
     Keyword Args:
