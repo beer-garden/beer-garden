@@ -72,6 +72,7 @@ function PluginFileManagerFolderFile({
   const [hasChanged, setHasChanged] = useState(false);
   const contentHashRef = useRef<string | null>(null);
   const nameRef = useRef<string>(newFolderFileName ?? "");
+  const editorRef = useRef<any | null>(null);
   const [alertItem, setAlertItem] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState<boolean>(true);
 
@@ -111,6 +112,7 @@ function PluginFileManagerFolderFile({
   };
 
   const handleEditorDidMount: OnMount = (editor) => {
+    editorRef.current = editor;
     editor.onDidBlurEditorWidget(() => {
       validateChanges();
     });
@@ -279,7 +281,7 @@ function PluginFileManagerFolderFile({
       onClose={onClose}
       fullWidth={true}
       maxWidth="md"
-      aria-labelledby="modify-folder-dialog-title"
+      aria-labelledby="modify-folder-file-dialog-title"
     >
       <DialogTitle id="modify-folder-file-dialog-title">
         <Grid container>
@@ -360,7 +362,10 @@ function PluginFileManagerFolderFile({
               />
               {!isDir && !newFolderFileName && !hideContent && (
                 <>
-                  <FormLabel sx={{ fontWeight: "bold" }} htmlFor="fileContent">
+                  <FormLabel
+                    sx={{ fontWeight: "bold" }}
+                    onClick={() => editorRef.current?.focus()}
+                  >
                     File Contents
                   </FormLabel>
                   <Box sx={{ border: "1px solid grey" }}>
@@ -370,6 +375,9 @@ function PluginFileManagerFolderFile({
                       value={fileContent}
                       onChange={handleEditorOnChange}
                       onMount={handleEditorDidMount}
+                      options={{
+                        ariaLabel: "File Content",
+                      }}
                     />
                   </Box>
                 </>

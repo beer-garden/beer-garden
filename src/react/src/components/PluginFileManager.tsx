@@ -489,7 +489,6 @@ function PluginFileManager({
                 <FAIcon icon={faPlus} sx={{ mr: 1 }} /> Folder
               </AccessButton>
               <AccessButton
-                component="label"
                 aria-label="Upload File"
                 role={undefined}
                 tabIndex={-1}
