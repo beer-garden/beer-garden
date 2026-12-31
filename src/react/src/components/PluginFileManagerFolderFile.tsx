@@ -63,13 +63,15 @@ function PluginFileManagerFolderFile({
 }) {
   const showSnackbar = useSnackbar();
   const showConfirmDialog = useConfirmDialog();
-  const [folderFileName, setFolderFileName] = useState<string>(newFolderFileName ?? "");
+  const [folderFileName, setFolderFileName] = useState<string>(
+    newFolderFileName ?? "",
+  );
   const [fileContent, setFileContent] = useState<string>("");
   const fileContentRef = useRef<string>("");
   const [hideContent, setHideContent] = useState<boolean>(false);
   const [hasChanged, setHasChanged] = useState(false);
   const contentHashRef = useRef<string | null>(null);
-  const nameRef = useRef<string>("");
+  const nameRef = useRef<string>(newFolderFileName ?? "");
   const [alertItem, setAlertItem] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState<boolean>(true);
 
@@ -364,7 +366,7 @@ function PluginFileManagerFolderFile({
                   <Box sx={{ border: "1px solid grey" }}>
                     <Editor
                       height="50vh"
-                      path={folderFileName}
+                      path={nameRef.current}
                       value={fileContent}
                       onChange={handleEditorOnChange}
                       onMount={handleEditorDidMount}
