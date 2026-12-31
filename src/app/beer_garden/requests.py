@@ -628,7 +628,7 @@ class RequestValidator(object):
             )
 
 
-def get_request_children(request, max_depth=1, **kwargs):
+def get_request_children(request, max_depth=1, **kwargs) -> Request:
 
     request.children = db.query(Request, raw_query={"parent_id": request.id}, **kwargs)
 
@@ -640,7 +640,7 @@ def get_request_children(request, max_depth=1, **kwargs):
     return request
 
 
-async def get_request_children_async(request, max_depth=1, **kwargs):
+async def get_request_children_async(request, max_depth=1, **kwargs) -> Request:
 
     request.children = await db.query_async(
         Request, raw_query={"parent_id": request.id}, **kwargs
@@ -656,7 +656,7 @@ async def get_request_children_async(request, max_depth=1, **kwargs):
     return request
 
 
-def get_request_parent(request, max_depth=1, **kwargs):
+def get_request_parent(request, max_depth=1, **kwargs) -> Request:
 
     if request.parent_id and request.parent is None:
         request.parent = db.query_unique(Request, id=request.parent_id, **kwargs)
@@ -672,7 +672,7 @@ def get_request_parent(request, max_depth=1, **kwargs):
     return request
 
 
-async def get_request_parent_async(request, max_depth=1, **kwargs):
+async def get_request_parent_async(request, max_depth=1, **kwargs) -> Request:
 
     if request.parent_id and request.parent is None:
         request.parent = await db.query_unique_async(
@@ -812,7 +812,7 @@ async def get_requests_async(**kwargs) -> list[Request]:
     return requests
 
 
-def determine_latest_system_version(request: Request):
+def determine_latest_system_version(request: Request) -> Request:
     from beer_garden.systems import determine_latest
 
     if request.system_version and request.system_version.lower() != "latest":
@@ -876,7 +876,7 @@ def delete_requests(**kwargs) -> dict:
 @publish_event(Events.REQUEST_DELETED)
 def delete_request(
     request: Request = None, request_id: str = None, force_delete: bool = False
-):
+) -> Request:
     if request is None:
         request = db.query_unique(Request, id=request_id)
 
@@ -904,7 +904,7 @@ def delete_request(
     return request
 
 
-def _publish_request(request: Request, is_admin: bool, priority: int):
+def _publish_request(request: Request, is_admin: bool, priority: int) -> None:
     """Publish a Request"""
     queue.put(
         request,
@@ -1098,7 +1098,7 @@ def create_request(request: Request) -> Request:
 REQUEST_MAX_PARAM_SIZE = 5 * 1_000_000
 
 
-def _save_request_validation(request: Request, validation: bool = True):
+def _save_request_validation(request: Request, validation: bool = True) -> None:
     if validation:
         if request.status not in Request.STATUS_LIST:
             raise ModelValidationError(
@@ -1474,7 +1474,7 @@ async def save_request_async(
     return request
 
 
-def _update_raw_file_references(request: Request):
+def _update_raw_file_references(request: Request) -> None:
     parameters = request.parameters or {}
     if _is_local_request(request):
         for param_value in parameters.values():
@@ -1487,7 +1487,7 @@ def _update_raw_file_references(request: Request):
                 update_associated_raw_file(param_value["id"], request)
 
 
-async def _update_raw_file_references_async(request: Request):
+async def _update_raw_file_references_async(request: Request) -> None:
     parameters = request.parameters or {}
     if _is_local_request(request):
         for param_value in parameters.values():
@@ -1500,7 +1500,9 @@ async def _update_raw_file_references_async(request: Request):
                 await update_associated_raw_file_async(param_value["id"], request)
 
 
-async def load_request_parameter_and_output_async(request: Request, **kwargs):
+async def load_request_parameter_and_output_async(
+    request: Request, **kwargs
+) -> Request:
 
     skip_parameters = request.parameters is not None and request.parameters is not {}
     skip_output = (
@@ -1532,7 +1534,7 @@ async def load_request_parameter_and_output_async(request: Request, **kwargs):
     return request
 
 
-def load_request_parameter_and_output(request: Request, **kwargs):
+def load_request_parameter_and_output(request: Request, **kwargs) -> Request:
 
     skip_parameters = request.parameters is not None and request.parameters is not {}
     skip_output = (
@@ -1601,7 +1603,7 @@ def remove_bytes_parameter_base64(
 
 async def remove_bytes_parameter_base64_async(
     parameters: dict, replace_with_raw_file: bool
-) -> None:
+) -> dict:
     """Strips out the "base64" property of any parameters that are of type "bytes".
     Optionally can create a RawFile object from the "base64" and insert a reference
     to the RawFile.id in its place.
@@ -1616,7 +1618,7 @@ async def remove_bytes_parameter_base64_async(
            an "id" reference to the RawFile will be inserted in place of "base64".
 
     Returns:
-        None
+        dict
     """
     if parameters is None:
         parameters = {}
@@ -1821,13 +1823,13 @@ def cancel_request(request_id: str = None, request: Request = None) -> Request:
 
 
 @publish_event(Events.REQUEST_UPDATED)
-def invalid_request(request: Request = None):
+def invalid_request(request: Request = None) -> Request:
     request.status = "INVALID"
     return request
 
 
 @publish_event(Events.REQUEST_UPDATED)
-def update_request(request: Request):
+def update_request(request: Request) -> Request:
     return save_request(request)
 
 
@@ -1868,7 +1870,7 @@ def process_wait(request: Request, timeout: float) -> Request:
     return load_request_parameter_and_output(request)
 
 
-def handle_wait_event_filter(event):
+def handle_wait_event_filter(event) -> bool:
     if event.name == Events.GARDEN_STOPPED.name and event.garden == config.get(
         "garden.name"
     ):
@@ -1882,7 +1884,7 @@ def handle_wait_event_filter(event):
     return True
 
 
-def handle_wait_events(event):
+def handle_wait_events(event) -> None:
     # Whenever a request is completed check to see if this process is waiting for it
     if not event.error and event.name in [
         Events.REQUEST_COMPLETED.name,
@@ -1915,7 +1917,7 @@ def handle_wait_events(event):
                     request_map[request_event].set()
 
 
-def handle_event_filter(event):
+def handle_event_filter(event) -> bool:
 
     if event.error:
         return True
@@ -1940,7 +1942,7 @@ def handle_event_filter(event):
     return False
 
 
-def rebroadcast(request_id: str):
+def rebroadcast(request_id: str) -> None:
     """
     Rebroadcast a request event.
     This function retrieves a request by its ID and triggers a rebroadcast of the
@@ -1957,7 +1959,7 @@ def rebroadcast(request_id: str):
     handle_event_rebroadcast(Events.REQUEST_UPDATED.name, request)
 
 
-def handle_event_rebroadcast(event_name, request):
+def handle_event_rebroadcast(event_name, request) -> None:
 
     # If no parent are set, we only want to publish to the UI events handler
     if not config.get("parent.stomp.enabled") and not config.get("parent.http.enabled"):
@@ -1982,7 +1984,7 @@ def handle_event_rebroadcast(event_name, request):
         publish(Event(name=event_name, payload=request, payload_type="Request"))
 
 
-def handle_event_create(event):
+def handle_event_create(event) -> Request | None:
     # Attempt to create the request, if it already exists then continue on
 
     if event.payload.command_type == "TEMP":
@@ -2047,7 +2049,7 @@ def handle_event_create(event):
         return
 
 
-def handle_event(event):
+def handle_event(event) -> None:
     if event.name == Events.REQUEST_DELETED.name and event.garden != config.get(
         "garden.name"
     ):
@@ -2178,7 +2180,7 @@ def handle_event(event):
                 handle_event_rebroadcast(event.name, request)
 
 
-def migrate_parent_id(request: Request):
+def migrate_parent_id(request: Request) -> Request:
     # This handles any requests generated prior to 3.35.0
 
     if request.parent is not None and request.parent_id is None:
@@ -2187,7 +2189,7 @@ def migrate_parent_id(request: Request):
     return request
 
 
-def clean_command_type_temp(request: Request, is_remote: bool):
+def clean_command_type_temp(request: Request, is_remote: bool) -> bool:
     try:
         # Only delete TEMP requests if it is the root request or
         # if its parent has already completed
@@ -2249,7 +2251,7 @@ def clean_command_type_temp(request: Request, is_remote: bool):
         return True
 
 
-def cancel_request_children(request: Request):
+def cancel_request_children(request: Request) -> None:
     """Cancel any children in a non completed status
 
     Args:
