@@ -16,7 +16,7 @@ import logging
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import List, Tuple
+from typing import Any, List, Tuple
 
 from brewtils.errors import PluginError
 from brewtils.models import (
@@ -92,7 +92,7 @@ def filter_router_result(garden: Garden) -> Garden:
     return filtered_garden
 
 
-def _get_children_garden_kwargs(garden: Garden, **kwargs):
+def _get_children_garden_kwargs(garden: Garden, **kwargs) -> dict[str, Any]:
     if "include_fields" in kwargs and kwargs["include_fields"]:
         for required_field in ["has_parent", "name", "parent"]:
             if required_field not in kwargs["include_fields"]:
@@ -160,7 +160,7 @@ async def get_children_garden_async(garden: Garden, **kwargs) -> Garden:
     return garden
 
 
-def _get_garden_kwargs(**kwargs):
+def _get_garden_kwargs(**kwargs) -> dict[str, Any]:
 
     garden_kwargs = {}
 
@@ -240,7 +240,7 @@ async def get_garden_async(garden_name: str, **kwargs) -> Garden:
     return garden
 
 
-def _get_gardens_kwargs(include_local: bool = True, **kwargs) -> dict:
+def _get_gardens_kwargs(include_local: bool = True, **kwargs) -> dict[str, Any]:
     """Retrieve list of all Gardens kwargs
 
     Args:
@@ -325,7 +325,7 @@ async def get_gardens_async(include_local: bool = True, **kwargs) -> List[Garden
     return gardens
 
 
-def _enrich_garden_systems_kwargs(garden: Garden, **kwargs):
+def _enrich_garden_systems_kwargs(garden: Garden, **kwargs) -> dict[str, Any]:
     get_system_kwargs = {}
 
     if garden.name == config.get("garden.name"):
@@ -370,7 +370,7 @@ async def enrich_garden_systems_async(garden: Garden, **kwargs) -> Garden:
     return garden
 
 
-def _local_garden_system_kwargs(all_systems=False, **kwargs):
+def _local_garden_system_kwargs(all_systems=False, **kwargs) -> dict[str, Any]:
     get_system_kwargs = {}
 
     get_system_kwargs["raw_query"] = None

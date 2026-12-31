@@ -1125,7 +1125,7 @@ def _save_request_validation(request: Request, validation: bool = True):
 
 def _save_request_existing_checks(
     request: Request, db_request: Request, validation: bool = True
-):
+) -> Request:
     if db_request.metadata:
         request.metadata = {**db_request.metadata, **request.metadata}
 
@@ -1155,7 +1155,7 @@ def _save_request_existing_checks(
     return request
 
 
-def _save_request_default_mappings(request: Request):
+def _save_request_default_mappings(request: Request) -> Request:
     # Pre Serialize
     request.updated_at = datetime.datetime.now(tz=datetime.timezone.utc)
 
@@ -1201,7 +1201,7 @@ def _save_request_default_mappings(request: Request):
     return request
 
 
-def _save_request_parent_check(request: Request):
+def _save_request_parent_check(request: Request) -> Request:
     if request.has_parent or request.parent_id is not None:
 
         if request.parent_id is None:

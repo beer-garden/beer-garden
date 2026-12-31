@@ -78,7 +78,7 @@ async def get_system_async(system_id: str) -> System:
 
 def _get_systems_filter(
     systems: list[System], filter_latest=False, filter_running=False
-):
+) -> list[System]:
     group_systems = {}
 
     for system in systems:
