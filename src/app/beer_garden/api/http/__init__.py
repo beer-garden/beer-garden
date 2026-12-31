@@ -130,6 +130,27 @@ def _get_published_url_specs(
         ),
         (rf"{prefix}api/vbeta/file/?", vbeta.file.RawFileListAPI),
         (rf"{prefix}api/vbeta/file/(\w+)/?", vbeta.file.RawFileAPI),
+        (rf"{prefix}api/vbeta/directory/?", vbeta.directory.PluginDirectoryAPI),
+        (
+            rf"{prefix}api/vbeta/directory/list/?",
+            vbeta.directory.PluginDirectoryListAPI,
+        ),
+        (
+            rf"{prefix}api/vbeta/directory/file/?",
+            vbeta.directory.PluginDirectoryFileAPI,
+        ),
+        (
+            rf"{prefix}api/vbeta/directory/copy/?",
+            vbeta.directory.PluginDirectoryCopyAPI,
+        ),
+        (
+            rf"{prefix}api/vbeta/directory/delete/?",
+            vbeta.directory.PluginDirectoryDeleteAPI,
+        ),
+        (
+            rf"{prefix}api/vbeta/directory/upload/?",
+            vbeta.directory.PluginDirectoryUploadAPI,
+        ),
         # V2
         (rf"{prefix}api/v2/users/?", v1.user.UserListAPI),
         (rf"{prefix}api/v2/users/(\w+)/?", v1.user.UserAPI),

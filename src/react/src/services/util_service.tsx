@@ -359,3 +359,42 @@ export const FAIcon = ({
     </Box>
   );
 };
+
+export const GetBreadcrumbs = (dir: string) => {
+  // This needs to handle plugins and /plugins
+  const segments = dir.split("/").filter((name) => name !== "");
+
+  return segments.map((name, index) => {
+    const path = segments.slice(0, index + 1).join("/");
+    const fullPath = dir.startsWith("/") ? "/" + path : path;
+
+    return {
+      name,
+      fullPath,
+    };
+  });
+};
+
+export const GetFileNameFromPath = (path: string) => {
+  const lastIndex = path.lastIndexOf("/");
+  return lastIndex !== -1 ? path.slice(lastIndex + 1) : "";
+};
+
+export const CreateUniqueFileFolderName = (
+  files: Array<string>,
+  folderFileName: string,
+) => {
+  const src = folderFileName;
+  let dest = src;
+  let counter = 1;
+  const lastIndex = dest.lastIndexOf(".");
+  const basename = lastIndex !== -1 ? dest.slice(0, lastIndex) : dest;
+  const suffix = lastIndex !== -1 ? dest.slice(lastIndex) : "";
+
+  while (files.some((fileName) => fileName == dest)) {
+    dest = `${basename}_${counter}${suffix}`;
+    counter += 1;
+  }
+
+  return dest;
+};
