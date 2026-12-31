@@ -19,7 +19,7 @@ import time
 from asyncio import Future
 from builtins import str
 from copy import deepcopy
-from typing import Dict, List, Sequence, Union
+from typing import Dict, Sequence, Union
 
 import urllib3
 from brewtils.choices import parse
@@ -777,7 +777,7 @@ async def get_request_async(
     return request
 
 
-def get_requests(**kwargs) -> List[Request]:
+def get_requests(**kwargs) -> list[Request]:
     """Search for Requests
 
     Args:
@@ -794,7 +794,7 @@ def get_requests(**kwargs) -> List[Request]:
     return requests
 
 
-async def get_requests_async(**kwargs) -> List[Request]:
+async def get_requests_async(**kwargs) -> list[Request]:
     """Search for Requests
 
     Args:
@@ -1218,7 +1218,7 @@ def _save_request_parent_check(request: Request) -> Request:
     return request
 
 
-async def _save_request_parent_check_async(request: Request):
+async def _save_request_parent_check_async(request: Request) -> Request:
     if request.has_parent or request.parent_id is not None:
 
         if request.parent_id is None:
@@ -1237,7 +1237,7 @@ async def _save_request_parent_check_async(request: Request):
     return request
 
 
-def _save_request_command_type_check(request: Request):
+def _save_request_command_type_check(request: Request) -> Request:
     if request.root_command_type is None:
         if request.command_type == "TEMP":
             request.root_command_type = "TEMP"
@@ -1263,7 +1263,7 @@ def _save_request_command_type_check(request: Request):
     return request
 
 
-async def _save_request_command_type_check_async(request: Request):
+async def _save_request_command_type_check_async(request: Request) -> Request:
     if request.root_command_type is None:
         if request.command_type == "TEMP":
             request.root_command_type = "TEMP"
